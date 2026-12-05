@@ -1,0 +1,45 @@
+name: Ошибка в примере или неверный ответ для адреса
+description: Пример не запускается, расходится с описанием, либо API вернул не тот адрес
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Не вставляйте в обращение ключ API. Уязвимости сюда не пишите: см. [SECURITY.md](../blob/main/SECURITY.md).
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Что случилось
+      options:
+        - Пример не запускается или падает
+        - Пример или описание расходятся с ответом API
+        - Для адреса вернулся не тот результат
+        - Другое
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Где
+      description: Скрипт (например, examples/python/parse.py), рецепт или ручка
+    validations:
+      required: true
+  - type: textarea
+    id: request
+    attributes:
+      label: Запрос
+      description: Адрес и параметры (`q`, `scope`, ...). Ключ не указывайте. Работали с ключом или в демо?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Что ожидали
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Что получили
+      description: Фрагмент ответа или сообщение об ошибке
+    validations:
+      required: true

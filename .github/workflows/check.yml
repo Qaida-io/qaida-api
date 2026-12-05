@@ -1,0 +1,68 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '23 5 * * *'      # раз в сутки: ловим расхождение с живым API, даже если репозиторий не менялся
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  spec:
+    name: Описание и согласованность
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Линтер описания OpenAPI
+        run: npx --yes @redocly/cli@2.87.0 lint openapi/qaida-public-v1.json
+      - name: Описание, Postman, примеры и рецепты согласованы
+        run: |
+          pip install pyyaml==6.0.4
+          python tools/check_repo.py
+
+  demo:
+    name: Примеры и рецепты на живом демо
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: curl
+        run: tools/run_demo_examples.sh curl
+      - name: Python
+        run: tools/run_demo_examples.sh python
+      - name: Node.js
+        run: tools/run_demo_examples.sh javascript
+      - name: PHP
+        run: |
+          php -v
+          php -r 'exit(function_exists("curl_init") ? 0 : 1);'
+          tools/run_demo_examples.sh php
+      - name: Рецепт csv-clean
+        run: |
+          python recipes/csv-clean/clean.py recipes/csv-clean/input.csv "$RUNNER_TEMP/out.csv"
+          test "$(wc -l < "$RUNNER_TEMP/out.csv")" -eq 6
+      - name: Рецепт autocomplete-form
+        run: |
+          node recipes/autocomplete-form/server.mjs &
+          sleep 2
+          curl -fsS http://127.0.0.1:3000/ -o /dev/null
+          curl -fsS -G http://127.0.0.1:3000/suggest --data-urlencode 'q=достык 8' | grep -q '"suggestions"'
+          curl -fsS -G http://127.0.0.1:3000/parse --data-urlencode 'q=астана достык 8' | grep -q '"results"'
+          kill %1

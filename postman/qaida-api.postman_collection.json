@@ -69,6 +69,42 @@
                 ]
               }
             }
+          ],
+          "response": [
+            {
+              "name": "200: пример (поля дополнительного доступа закрыты «*****»)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/parse?q=астана кабанбай батыра 11/5",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "parse"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "астана кабанбай батыра 11/5",
+                      "description": "Адрес в свободной форме, 1–200 символов."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"query\": \"астана кабанбай батыра 11/5\",\n  \"results\": [\n    {\n      \"hierarchy\": [\n        {\n          \"type\": \"ats\",\n          \"kind\": \"country\",\n          \"name_kz\": \"Қазақстан\",\n          \"name_ru\": \"Казахстан\",\n          \"type_kz\": \"Республикасы\",\n          \"type_ru\": \"Республика\",\n          \"rco\": null,\n          \"cato\": null\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"city\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"region\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"geo\",\n          \"kind\": \"street\",\n          \"name_kz\": \"Қабанбай Батыр\",\n          \"name_ru\": \"Қабанбай Батыр\",\n          \"type_kz\": \"Даңғылы\",\n          \"type_ru\": \"Проспект\",\n          \"rco\": 4000000237184,\n          \"cato\": null\n        },\n        {\n          \"type\": \"building\",\n          \"kind\": \"main\",\n          \"number\": \"11/5\",\n          \"rca\": 202100297954282,\n          \"type_kz\": \"Ғимарат\",\n          \"type_ru\": \"Здание\",\n          \"cadastre_number\": \"*****\",\n          \"postcode\": \"Z05T9X8\",\n          \"oldPostcode\": \"010000\"\n        }\n      ],\n      \"full_path_rus\": \"Республика Казахстан, город республиканского значения Астана, проспект Қабанбай Батыр, здание 11/5\",\n      \"full_path_kaz\": \"Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Қабанбай Батыр даңғылы, 11/5 ғимарат\",\n      \"point\": [\n        71.41329956054688,\n        51.14006042480469\n      ],\n      \"match\": {\n        \"level\": \"house\",\n        \"type\": \"alias\",\n        \"ambiguous\": false,\n        \"unmatched\": [],\n        \"corrections\": []\n      }\n    }\n  ],\n  \"scope\": null,\n  \"scope_conflict\": null,\n  \"search\": null\n}"
+            }
           ]
         },
         {
@@ -111,7 +147,8 @@
                 ]
               }
             }
-          ]
+          ],
+          "response": []
         },
         {
           "name": "GET /parse/city",
@@ -153,7 +190,8 @@
                 ]
               }
             }
-          ]
+          ],
+          "response": []
         },
         {
           "name": "GET /parse/extended",
@@ -190,7 +228,8 @@
                 ]
               }
             }
-          ]
+          ],
+          "response": []
         },
         {
           "name": "POST /parse/batch",
@@ -234,7 +273,8 @@
                 ]
               }
             }
-          ]
+          ],
+          "response": []
         }
       ]
     },
@@ -276,6 +316,42 @@
                 ]
               }
             }
+          ],
+          "response": [
+            {
+              "name": "200: пример (поля дополнительного доступа закрыты «*****»)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/suggest?q=алматы абылай х",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "suggest"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "алматы абылай х",
+                      "description": "Набранная часть адреса, 1–200 символов."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"query\": \"алматы абылай х\",\n  \"suggestions\": [\n    {\n      \"kind\": \"street\",\n      \"uid\": 156094,\n      \"text_ru\": \"Республика Казахстан, город республиканского значения Алматы, проспект Абылай хана\",\n      \"text_kz\": \"Қазақстан республикасы, Алматы республикалық маңызы бар қаласы, Абылай хан даңғылы\",\n      \"point\": [\n        null,\n        null\n      ]\n    },\n    {\n      \"kind\": \"street\",\n      \"uid\": 71334,\n      \"text_ru\": \"Республика Казахстан, город республиканского значения Алматы, микрорайон Мадениет, улица Абылай хан\",\n      \"text_kz\": \"Қазақстан республикасы, Алматы республикалық маңызы бар қаласы, Мәдениет шағын ауданы, Абылай хан көшесі\",\n      \"point\": [\n        null,\n        null\n      ]\n    },\n    {\n      \"kind\": \"street\",\n      \"uid\": 8725,\n      \"text_ru\": \"Республика Казахстан, область Алматинская, район Карасайский, город районного значения Каскелен, улица Абылай Хан\",\n      \"text_kz\": \"Қазақстан республикасы, Алматы облысы, Қарасай ауданы, Қаскелең аудандық маңызы бар қаласы, Абылай Хан көшесі\",\n      \"point\": [\n        null,\n        null\n      ]\n    }\n  ],\n  \"scope\": null,\n  \"search\": null\n}"
+            }
           ]
         },
         {
@@ -284,7 +360,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/suggest/compact?q=алматы достык 89",
+              "raw": "{{baseUrl}}/suggest/compact?q=алматы абылай х",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -295,7 +371,7 @@
               "query": [
                 {
                   "key": "q",
-                  "value": "алматы достык 89",
+                  "value": "алматы абылай х",
                   "description": "Набранная часть адреса, 1–200 символов."
                 }
               ]
@@ -312,6 +388,43 @@
                   "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
                 ]
               }
+            }
+          ],
+          "response": [
+            {
+              "name": "200: пример (поля дополнительного доступа закрыты «*****»)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/suggest/compact?q=алматы абылай х",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "suggest",
+                    "compact"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "алматы абылай х",
+                      "description": "Набранная часть адреса, 1–200 символов."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"query\": \"алматы абылай х\",\n  \"suggestions\": [\n    {\n      \"kind\": \"street\",\n      \"uid\": 156094,\n      \"text_ru\": \"город Алматы, проспект Абылай хана\",\n      \"text_kz\": \"Алматы қаласы, Абылай хан даңғылы\",\n      \"point\": [\n        null,\n        null\n      ]\n    },\n    {\n      \"kind\": \"street\",\n      \"uid\": 71334,\n      \"text_ru\": \"город Алматы, микрорайон Мадениет, улица Абылай хан\",\n      \"text_kz\": \"Алматы қаласы, Мәдениет шағын ауданы, Абылай хан көшесі\",\n      \"point\": [\n        null,\n        null\n      ]\n    },\n    {\n      \"kind\": \"street\",\n      \"uid\": 8725,\n      \"text_ru\": \"область Алматинская, район Карасайский, город Каскелен, улица Абылай Хан\",\n      \"text_kz\": \"Алматы облысы, Қарасай ауданы, Қаскелең қаласы, Абылай Хан көшесі\",\n      \"point\": [\n        null,\n        null\n      ]\n    }\n  ],\n  \"scope\": null,\n  \"search\": null\n}"
             }
           ]
         },
@@ -355,7 +468,8 @@
                 ]
               }
             }
-          ]
+          ],
+          "response": []
         },
         {
           "name": "GET /suggest/city",
@@ -397,6 +511,48 @@
                 ]
               }
             }
+          ],
+          "response": [
+            {
+              "name": "200: пример (поля дополнительного доступа закрыты «*****»)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/suggest/city?q=торайг&scope=экибастуз",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "suggest",
+                    "city"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "торайг",
+                      "description": "Набранная часть адреса, 1–200 символов."
+                    },
+                    {
+                      "key": "scope",
+                      "value": "экибастуз",
+                      "description": "Город республиканского, областного или районного значения: название, код КАТО или UID."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"query\": \"торайг\",\n  \"suggestions\": [\n    {\n      \"kind\": \"street\",\n      \"uid\": 12960,\n      \"text_ru\": \"Республика Казахстан, область Павлодарская, город областного значения Экибастуз, улица С Торайгырова\",\n      \"text_kz\": \"Қазақстан республикасы, Павлодар облысы, Екібастұз облыстық маңызы бар қаласы, С Торайғыров көшесі\",\n      \"point\": [\n        null,\n        null\n      ]\n    }\n  ],\n  \"scope\": {\n    \"uid\": 66,\n    \"kato\": 552210000,\n    \"name_ru\": \"Экибастуз\",\n    \"name_kz\": \"Екібастұз\",\n    \"type_ru\": \"Город областного значения\",\n    \"type_kz\": \"Облыстық маңызы бар қаласы\",\n    \"matched_by\": \"name\"\n  },\n  \"search\": null\n}"
+            }
           ]
         },
         {
@@ -434,7 +590,8 @@
                 ]
               }
             }
-          ]
+          ],
+          "response": []
         },
         {
           "name": "GET /suggest/compact/extended",
@@ -472,7 +629,8 @@
                 ]
               }
             }
-          ]
+          ],
+          "response": []
         }
       ]
     },
@@ -514,6 +672,42 @@
                 ]
               }
             }
+          ],
+          "response": [
+            {
+              "name": "200: пример (поля дополнительного доступа закрыты «*****»)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/lookup?q=Z05T9X8",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "lookup"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "Z05T9X8",
+                      "description": "Код из реестра в одном из форматов; вид определяется по самой строке, регистр и пробелы по краям не важны."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"query\": \"Z05T9X8\",\n  \"matched_by\": \"postcode\",\n  \"house_count\": 1,\n  \"results\": [\n    {\n      \"hierarchy\": [\n        {\n          \"type\": \"ats\",\n          \"kind\": \"country\",\n          \"name_kz\": \"Қазақстан\",\n          \"name_ru\": \"Казахстан\",\n          \"type_kz\": \"Республикасы\",\n          \"type_ru\": \"Республика\",\n          \"rco\": null,\n          \"cato\": null\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"city\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"region\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"geo\",\n          \"kind\": \"street\",\n          \"name_kz\": \"Қабанбай Батыр\",\n          \"name_ru\": \"Қабанбай Батыр\",\n          \"type_kz\": \"Даңғылы\",\n          \"type_ru\": \"Проспект\",\n          \"rco\": 4000000237184,\n          \"cato\": null\n        },\n        {\n          \"type\": \"building\",\n          \"kind\": \"main\",\n          \"number\": \"11/5\",\n          \"rca\": 202100297954282,\n          \"type_kz\": \"Ғимарат\",\n          \"type_ru\": \"Здание\",\n          \"cadastre_number\": \"*****\",\n          \"postcode\": \"Z05T9X8\",\n          \"oldPostcode\": \"010000\"\n        }\n      ],\n      \"full_path_rus\": \"Республика Казахстан, город республиканского значения Астана, проспект Қабанбай Батыр, здание 11/5\",\n      \"full_path_kaz\": \"Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Қабанбай Батыр даңғылы, 11/5 ғимарат\",\n      \"point\": [\n        71.41329956054688,\n        51.14006042480469\n      ],\n      \"match\": null\n    }\n  ]\n}"
+            }
           ]
         },
         {
@@ -522,7 +716,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/nearby?lat=51.14006&lon=71.4133",
+              "raw": "{{baseUrl}}/nearby?lat=51.14006042480469&lon=71.41329956054688",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -532,12 +726,12 @@
               "query": [
                 {
                   "key": "lat",
-                  "value": "51.14006",
+                  "value": "51.14006042480469",
                   "description": "Широта точки, градусы."
                 },
                 {
                   "key": "lon",
-                  "value": "71.4133",
+                  "value": "71.41329956054688",
                   "description": "Долгота точки, градусы."
                 }
               ]
@@ -554,6 +748,47 @@
                   "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
                 ]
               }
+            }
+          ],
+          "response": [
+            {
+              "name": "200: пример (поля дополнительного доступа закрыты «*****»)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/nearby?lat=51.14006042480469&lon=71.41329956054688",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "nearby"
+                  ],
+                  "query": [
+                    {
+                      "key": "lat",
+                      "value": "51.14006042480469",
+                      "description": "Широта точки, градусы."
+                    },
+                    {
+                      "key": "lon",
+                      "value": "71.41329956054688",
+                      "description": "Долгота точки, градусы."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"query\": {\n    \"lat\": 51.14006042480469,\n    \"lon\": 71.41329956054688\n  },\n  \"results\": [\n    {\n      \"hierarchy\": [\n        {\n          \"type\": \"ats\",\n          \"kind\": \"country\",\n          \"name_kz\": \"Қазақстан\",\n          \"name_ru\": \"Казахстан\",\n          \"type_kz\": \"Республикасы\",\n          \"type_ru\": \"Республика\",\n          \"rco\": null,\n          \"cato\": null\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"city\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"region\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"geo\",\n          \"kind\": \"street\",\n          \"name_kz\": \"Қабанбай Батыр\",\n          \"name_ru\": \"Қабанбай Батыр\",\n          \"type_kz\": \"Даңғылы\",\n          \"type_ru\": \"Проспект\",\n          \"rco\": 4000000237184,\n          \"cato\": null\n        },\n        {\n          \"type\": \"building\",\n          \"kind\": \"main\",\n          \"number\": \"11/5\",\n          \"rca\": 202100297954282,\n          \"type_kz\": \"Ғимарат\",\n          \"type_ru\": \"Здание\",\n          \"cadastre_number\": \"*****\",\n          \"postcode\": \"Z05T9X8\",\n          \"oldPostcode\": \"010000\"\n        }\n      ],\n      \"full_path_rus\": \"Республика Казахстан, город республиканского значения Астана, проспект Қабанбай Батыр, здание 11/5\",\n      \"full_path_kaz\": \"Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Қабанбай Батыр даңғылы, 11/5 ғимарат\",\n      \"point\": [\n        71.41329956054688,\n        51.14006042480469\n      ],\n      \"match\": null,\n      \"distance_m\": 0.0,\n      \"shared_point\": 1\n    }\n  ]\n}"
             }
           ]
         }
@@ -601,6 +836,46 @@
                 ]
               }
             }
+          ],
+          "response": [
+            {
+              "name": "200: пример демо (как отдает живое демо)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/demo/parse?q=астана кабанбай батыра 11/5",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "demo",
+                    "parse"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "астана кабанбай батыра 11/5",
+                      "description": "Адрес в свободной форме, 2–200 символов."
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"query\": \"астана кабанбай батыра 11/5\",\n  \"results\": [\n    {\n      \"hierarchy\": [\n        {\n          \"type\": \"ats\",\n          \"kind\": \"country\",\n          \"name_kz\": \"Қазақстан\",\n          \"name_ru\": \"Казахстан\",\n          \"type_kz\": \"Республикасы\",\n          \"type_ru\": \"Республика\"\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"city\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"region\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"district\",\n          \"name_kz\": \"Нұра\",\n          \"name_ru\": \"Нұра\",\n          \"type_kz\": \"Қала ішіндегі аудан\",\n          \"type_ru\": \"Район в городе\",\n          \"rco\": 3000000010287,\n          \"cato\": 711510000\n        },\n        {\n          \"type\": \"geo\",\n          \"kind\": \"street\",\n          \"name_kz\": \"Қабанбай Батыр\",\n          \"name_ru\": \"Қабанбай Батыр\",\n          \"type_kz\": \"Даңғылы\",\n          \"type_ru\": \"Проспект\",\n          \"rco\": 4000000237184\n        },\n        {\n          \"type\": \"building\",\n          \"kind\": \"main\",\n          \"number\": \"11/5\",\n          \"rca\": \"*****\",\n          \"type_kz\": \"Ғимарат\",\n          \"type_ru\": \"Здание\",\n          \"postcode\": \"Z05T9X8\",\n          \"oldPostcode\": \"010000\",\n          \"year_built\": 2021,\n          \"floors\": 2,\n          \"flats_count\": 0,\n          \"non_residential_count\": 65,\n          \"land_cadastre_number\": \"*****\"\n        }\n      ],\n      \"full_path_rus\": \"Республика Казахстан, город республиканского значения Астана, район Нұра, проспект Қабанбай Батыр, здание 11/5\",\n      \"full_path_kaz\": \"Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Нұра ауданы, Қабанбай Батыр даңғылы, 11/5 ғимарат\",\n      \"point\": [\n        71.41329956054688,\n        51.14006042480469\n      ],\n      \"market\": {\n        \"sale_m2\": 713939,\n        \"rent_m2\": 5674,\n        \"sale_source\": \"street\",\n        \"rent_source\": \"street\"\n      }\n    }\n  ]\n}"
+            }
           ]
         },
         {
@@ -640,6 +915,46 @@
                   "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
                 ]
               }
+            }
+          ],
+          "response": [
+            {
+              "name": "200: пример демо (как отдает живое демо)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/demo/suggest?q=алматы абылай х",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "demo",
+                    "suggest"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "алматы абылай х",
+                      "description": "Набранная часть адреса, 2–200 символов."
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"query\": \"алматы абылай х\",\n  \"suggestions\": [\n    {\n      \"kind\": \"street\",\n      \"uid\": null,\n      \"text_ru\": \"Республика Казахстан, город республиканского значения Алматы, проспект Абылай хана\",\n      \"text_kz\": \"Қазақстан республикасы, Алматы республикалық маңызы бар қаласы, Абылай хан даңғылы\",\n      \"point\": [\n        null,\n        null\n      ]\n    },\n    {\n      \"kind\": \"street\",\n      \"uid\": null,\n      \"text_ru\": \"Республика Казахстан, город республиканского значения Алматы, микрорайон Мадениет, улица Абылай хан\",\n      \"text_kz\": \"Қазақстан республикасы, Алматы республикалық маңызы бар қаласы, Мәдениет шағын ауданы, Абылай хан көшесі\",\n      \"point\": [\n        null,\n        null\n      ]\n    },\n    {\n      \"kind\": \"street\",\n      \"uid\": null,\n      \"text_ru\": \"Республика Казахстан, область Алматинская, район Карасайский, город районного значения Каскелен, улица Абылай Хан\",\n      \"text_kz\": \"Қазақстан республикасы, Алматы облысы, Қарасай ауданы, Қаскелең аудандық маңызы бар қаласы, Абылай Хан көшесі\",\n      \"point\": [\n        null,\n        null\n      ]\n    }\n  ],\n  \"scope\": null,\n  \"search\": null\n}"
             }
           ]
         },
@@ -682,6 +997,47 @@
                 ]
               }
             }
+          ],
+          "response": [
+            {
+              "name": "200: пример демо (как отдает живое демо)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/demo/parse/extended?q=достык 8",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "demo",
+                    "parse",
+                    "extended"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "достык 8",
+                      "description": "Адрес, 2–200 символов."
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"query\": \"достык 8\",\n  \"results\": [\n    {\n      \"hierarchy\": [\n        {\n          \"type\": \"ats\",\n          \"kind\": \"country\",\n          \"name_kz\": \"Қазақстан\",\n          \"name_ru\": \"Казахстан\",\n          \"type_kz\": \"Республикасы\",\n          \"type_ru\": \"Республика\"\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"city\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"region\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"district\",\n          \"name_kz\": \"Есіл\",\n          \"name_ru\": \"Есиль\",\n          \"type_kz\": \"Қала ішіндегі аудан\",\n          \"type_ru\": \"Район в городе\",\n          \"rco\": 3000000008698,\n          \"cato\": 711210000\n        },\n        {\n          \"type\": \"geo\",\n          \"kind\": \"street\",\n          \"name_kz\": \"Достық\",\n          \"name_ru\": \"Достық\",\n          \"type_kz\": \"Көшесі\",\n          \"type_ru\": \"Улица\",\n          \"rco\": 4000000030985\n        },\n        {\n          \"type\": \"building\",\n          \"kind\": \"main\",\n          \"number\": \"8\",\n          \"rca\": \"*****\",\n          \"type_kz\": \"Үй\",\n          \"type_ru\": \"Дом\",\n          \"postcode\": \"Z05H9M4\",\n          \"oldPostcode\": \"010017\",\n          \"year_built\": 2022,\n          \"floors\": 21,\n          \"complex_name\": \"Landmark\",\n          \"flats_count\": 416,\n          \"non_residential_count\": 11,\n          \"land_cadastre_number\": \"*****\"\n        }\n      ],\n      \"full_path_rus\": \"Республика Казахстан, город республиканского значения Астана, район Есиль, улица Достық, дом 8\",\n      \"full_path_kaz\": \"Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Есіл ауданы, Достық көшесі, 8 үй\",\n      \"point\": [\n        71.4195785522461,\n        51.1265754699707\n      ],\n      \"market\": {\n        \"sale_m2\": 1000000,\n        \"rent_m2\": 7448,\n        \"sale_source\": \"house\",\n        \"rent_source\": \"house\"\n      }\n    },\n    {\n      \"hierarchy\": [\n        {\n          \"type\": \"ats\",\n          \"kind\": \"country\",\n          \"name_kz\": \"Қазақстан\",\n          \"name_ru\": \"Казахстан\",\n          \"type_kz\": \"Республикасы\",\n          \"type_ru\": \"Республика\"\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"city\",\n          \"name_kz\": \"Шымкент\",\n          \"name_ru\": \"Шымкент\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008664,\n          \"cato\": 790000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"region\",\n          \"name_kz\": \"Шымкент\",\n          \"name_ru\": \"Шымкент\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008664,\n          \"cato\": 790000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"district\",\n          \"name_kz\": \"Еңбекші\",\n          \"name_ru\": \"Енбекшинский\",\n          \"type_kz\": \"Қала ішіндегі аудан\",\n          \"type_ru\": \"Район в городе\",\n          \"rco\": 3000000008708,\n          \"cato\": 791510000\n        },\n        {\n          \"type\": \"geo\",\n          \"kind\": \"area\",\n          \"name_kz\": \"Достық\",\n          \"name_ru\": \"Достык\",\n          \"type_kz\": \"Тұрғын үй алабы\",\n          \"type_ru\": \"Жилой массив\",\n          \"rco\": 4000000237201\n        },\n        {\n          \"type\": \"geo\",\n          \"kind\": \"street\",\n          \"name_kz\": \"Достық\",\n          \"name_ru\": \"Достык\",\n          \"type_kz\": \"Көшесі\",\n          \"type_ru\": \"Улица\",\n          \"rco\": 4000000067285\n        },\n        {\n          \"type\": \"building\",\n          \"kind\": \"main\",\n          \"number\": \"8\",\n          \"rca\": \"*****\",\n          \"type_kz\": \"Үй\",\n          \"type_ru\": \"Дом\",\n          \"postcode\": \"X06K1M6\",\n          \"oldPostcode\": \"160000\",\n          \"flats_count\": 3,\n          \"non_residential_count\": 0\n        }\n      ],\n      \"full_path_rus\": \"Республика Казахстан, город республиканского значения Шымкент, район Енбекшинский, жилой массив Достык, улица Достык, дом 8\",\n      \"full_path_kaz\": \"Қазақстан республикасы, Шымкент республикалық маңызы бар қаласы, Еңбекші ауданы, Достық тұрғын үй алабы, Достық көшесі, 8 үй\",\n      \"point\": [\n        69.73550415039062,\n        42.36028289794922\n      ]\n    }\n  ],\n  \"search\": {\n    \"mode\": \"streets\",\n    \"complete\": true,\n    \"dropped\": [],\n    \"hypothesis\": \"H0\"\n  }\n}"
+            }
           ]
         },
         {
@@ -723,6 +1079,47 @@
                 ]
               }
             }
+          ],
+          "response": [
+            {
+              "name": "200: пример демо (как отдает живое демо)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/demo/suggest/extended?q=достык 8",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "demo",
+                    "suggest",
+                    "extended"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "достык 8",
+                      "description": "Набранная часть адреса, 2–200 символов."
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"query\": \"достык 8\",\n  \"suggestions\": [\n    {\n      \"kind\": \"house\",\n      \"uid\": null,\n      \"text_ru\": \"Республика Казахстан, город республиканского значения Астана, улица Достық, дом 8\",\n      \"text_kz\": \"Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Достық көшесі, 8 үй\",\n      \"point\": [\n        71.4195785522461,\n        51.1265754699707\n      ]\n    },\n    {\n      \"kind\": \"house\",\n      \"uid\": null,\n      \"text_ru\": \"Республика Казахстан, город республиканского значения Шымкент, жилой массив Достык, улица Достык, дом 8\",\n      \"text_kz\": \"Қазақстан республикасы, Шымкент республикалық маңызы бар қаласы, Достық тұрғын үй алабы, Достық көшесі, 8 үй\",\n      \"point\": [\n        69.73550415039062,\n        42.36028289794922\n      ]\n    }\n  ],\n  \"scope\": null,\n  \"search\": {\n    \"mode\": \"streets\",\n    \"complete\": true,\n    \"dropped\": [],\n    \"place\": null,\n    \"hypothesis\": \"H0\"\n  }\n}"
+            }
           ]
         },
         {
@@ -762,6 +1159,46 @@
                   "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
                 ]
               }
+            }
+          ],
+          "response": [
+            {
+              "name": "200: пример демо (как отдает живое демо)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/demo/lookup?q=Z05T9X8",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "demo",
+                    "lookup"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "Z05T9X8",
+                      "description": "Новый почтовый индекс (`A00A0A0`), РКА (15 цифр) или старый индекс (4–6 цифр), как у `/lookup`."
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"query\": \"Z05T9X8\",\n  \"matched_by\": \"postcode\",\n  \"house_count\": 1,\n  \"results\": [\n    {\n      \"hierarchy\": [\n        {\n          \"type\": \"ats\",\n          \"kind\": \"country\",\n          \"name_kz\": \"Қазақстан\",\n          \"name_ru\": \"Казахстан\",\n          \"type_kz\": \"Республикасы\",\n          \"type_ru\": \"Республика\"\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"city\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"region\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"district\",\n          \"name_kz\": \"Нұра\",\n          \"name_ru\": \"Нұра\",\n          \"type_kz\": \"Қала ішіндегі аудан\",\n          \"type_ru\": \"Район в городе\",\n          \"rco\": 3000000010287,\n          \"cato\": 711510000\n        },\n        {\n          \"type\": \"geo\",\n          \"kind\": \"street\",\n          \"name_kz\": \"Қабанбай Батыр\",\n          \"name_ru\": \"Қабанбай Батыр\",\n          \"type_kz\": \"Даңғылы\",\n          \"type_ru\": \"Проспект\",\n          \"rco\": 4000000237184\n        },\n        {\n          \"type\": \"building\",\n          \"kind\": \"main\",\n          \"number\": \"11/5\",\n          \"rca\": \"*****\",\n          \"type_kz\": \"Ғимарат\",\n          \"type_ru\": \"Здание\",\n          \"postcode\": \"Z05T9X8\",\n          \"oldPostcode\": \"010000\",\n          \"land_cadastre_number\": \"*****\"\n        }\n      ],\n      \"full_path_rus\": \"Республика Казахстан, город республиканского значения Астана, район Нұра, проспект Қабанбай Батыр, здание 11/5\",\n      \"full_path_kaz\": \"Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Нұра ауданы, Қабанбай Батыр даңғылы, 11/5 ғимарат\",\n      \"point\": [\n        71.41329956054688,\n        51.14006042480469\n      ]\n    }\n  ]\n}"
             }
           ]
         },
@@ -807,6 +1244,51 @@
                   "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
                 ]
               }
+            }
+          ],
+          "response": [
+            {
+              "name": "200: пример демо (как отдает живое демо)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/demo/nearby?lat=51.14006&lon=71.4133",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "demo",
+                    "nearby"
+                  ],
+                  "query": [
+                    {
+                      "key": "lat",
+                      "value": "51.14006",
+                      "description": "Широта точки, градусы."
+                    },
+                    {
+                      "key": "lon",
+                      "value": "71.4133",
+                      "description": "Долгота точки, градусы."
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"query\": {\n    \"lat\": 51.14006,\n    \"lon\": 71.4133\n  },\n  \"results\": [\n    {\n      \"hierarchy\": [\n        {\n          \"type\": \"ats\",\n          \"kind\": \"country\",\n          \"name_kz\": \"Қазақстан\",\n          \"name_ru\": \"Казахстан\",\n          \"type_kz\": \"Республикасы\",\n          \"type_ru\": \"Республика\"\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"city\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"region\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"district\",\n          \"name_kz\": \"Нұра\",\n          \"name_ru\": \"Нұра\",\n          \"type_kz\": \"Қала ішіндегі аудан\",\n          \"type_ru\": \"Район в городе\",\n          \"rco\": 3000000010287,\n          \"cato\": 711510000\n        },\n        {\n          \"type\": \"geo\",\n          \"kind\": \"street\",\n          \"name_kz\": \"Қабанбай Батыр\",\n          \"name_ru\": \"Қабанбай Батыр\",\n          \"type_kz\": \"Даңғылы\",\n          \"type_ru\": \"Проспект\",\n          \"rco\": 4000000237184\n        },\n        {\n          \"type\": \"building\",\n          \"kind\": \"main\",\n          \"number\": \"11/5\",\n          \"rca\": \"*****\",\n          \"type_kz\": \"Ғимарат\",\n          \"type_ru\": \"Здание\",\n          \"postcode\": \"Z05T9X8\",\n          \"oldPostcode\": \"010000\",\n          \"land_cadastre_number\": \"*****\"\n        }\n      ],\n      \"full_path_rus\": \"Республика Казахстан, город республиканского значения Астана, район Нұра, проспект Қабанбай Батыр, здание 11/5\",\n      \"full_path_kaz\": \"Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Нұра ауданы, Қабанбай Батыр даңғылы, 11/5 ғимарат\",\n      \"point\": [\n        71.41329956054688,\n        51.14006042480469\n      ],\n      \"distance_m\": 0.0,\n      \"shared_point\": 1\n    },\n    {\n      \"hierarchy\": [\n        {\n          \"type\": \"ats\",\n          \"kind\": \"country\",\n          \"name_kz\": \"Қазақстан\",\n          \"name_ru\": \"Казахстан\",\n          \"type_kz\": \"Республикасы\",\n          \"type_ru\": \"Республика\"\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"city\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"region\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"district\",\n          \"name_kz\": \"Нұра\",\n          \"name_ru\": \"Нұра\",\n          \"type_kz\": \"Қала ішіндегі аудан\",\n          \"type_ru\": \"Район в городе\",\n          \"rco\": 3000000010287,\n          \"cato\": 711510000\n        },\n        {\n          \"type\": \"geo\",\n          \"kind\": \"street\",\n          \"name_kz\": \"Қабанбай Батыр\",\n          \"name_ru\": \"Қабанбай Батыр\",\n          \"type_kz\": \"Даңғылы\",\n          \"type_ru\": \"Проспект\",\n          \"rco\": 4000000237184\n        },\n        {\n          \"type\": \"building\",\n          \"kind\": \"main\",\n          \"number\": \"11/4\",\n          \"rca\": \"*****\",\n          \"type_kz\": \"Ғимарат\",\n          \"type_ru\": \"Здание\",\n          \"postcode\": \"Z05P4F8\",\n          \"oldPostcode\": \"010017\",\n          \"land_cadastre_number\": \"*****\"\n        }\n      ],\n      \"full_path_rus\": \"Республика Казахстан, город республиканского значения Астана, район Нұра, проспект Қабанбай Батыр, здание 11/4\",\n      \"full_path_kaz\": \"Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Нұра ауданы, Қабанбай Батыр даңғылы, 11/4 ғимарат\",\n      \"point\": [\n        71.41278076171875,\n        51.14058303833008\n      ],\n      \"distance_m\": 68.5,\n      \"shared_point\": 1\n    }\n  ]\n}"
             }
           ]
         }
