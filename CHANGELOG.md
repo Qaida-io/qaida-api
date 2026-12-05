@@ -22,4 +22,4 @@
 
 ### Проверки
 
-- `.github/workflows/check.yml` на каждый push, pull request и раз в сутки: линтер Redocly, `tools/check_repo.py` (YAML равен JSON, Postman, примеры и рецепты используют только пути и параметры описания, нет ключей и буквы «е с точками»), запуск демо-примеров на curl, Python, Node.js и PHP, оба рецепта.
+- `.github/workflows/check.yml`: линтер Redocly и `tools/check_repo.py` (YAML равен JSON, Postman, примеры и рецепты используют только пути и параметры описания, нет ключей и буквы «е с точками»); все примеры на curl, Python, Node.js и PHP и оба рецепта идут на локальной заглушке `tools/stub_api.py` на каждый push и pull request, к боевому API при этом ни одного запроса. Живое демо проверяется раз в сутки и вручную (`tools/run_examples.sh live`): пауза между запросами не меньше 2,2 с, бюджет 100 запросов, при ответе 429 один повтор после `Retry-After`.
