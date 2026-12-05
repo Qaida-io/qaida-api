@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Адрес с автодополнением — Qaida API</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; color: #1b1f24; }
+  label { display: block; font-weight: 600; margin-bottom: .25rem; }
+  input { width: 100%; box-sizing: border-box; padding: .6rem .75rem; font: inherit; border: 1px solid #9aa4b0; border-radius: 6px; }
+  ul { list-style: none; margin: .25rem 0 0; padding: 0; border: 1px solid #d5dae0; border-radius: 6px; }
+  ul:empty { display: none; }
+  li + li { border-top: 1px solid #eceff2; }
+  li button { width: 100%; text-align: left; padding: .5rem .75rem; font: inherit; background: none; border: 0; cursor: pointer; }
+  li button:hover, li button:focus { background: #eef3fb; }
+  #result { margin-top: 1.5rem; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0; }
+  dt { color: #5a6573; }
+  dd { margin: 0; }
+  .note { color: #5a6573; font-size: .9rem; }
+  .error { color: #b3261e; }
+</style>
+</head>
+<body>
+<h1>Адрес с автодополнением</h1>
+<label for="address">Адрес</label>
+<input id="address" type="text" autocomplete="off" placeholder="Например: алматы абылай х" aria-controls="suggestions">
+<p class="note">Подсказки появляются после трех знаков. Выберите вариант — ниже покажем разобранный адрес и точку.</p>
+<ul id="suggestions"></ul>
+<div id="result" aria-live="polite"></div>
+
+<script>
+const input = document.getElementById('address');
+const list = document.getElementById('suggestions');
+const result = document.getElementById('result');
+let timer;
+let controller;
+
+input.addEventListener('input', () => {
+  clearTimeout(timer);
+  result.replaceChildren(); // прежний разбор и ошибка относятся к прежнему вводу
+  const q = input.value.trim();
+  if (q.length < 3) {
+    controller?.abort();
+    list.replaceChildren();
+    return;
+  }
+  timer = setTimeout(() => suggest(q), 250); // debounce: не запрашиваем на каждую букву
+});
+
+// Запрос к нашему серверу; ответ Qaida API (или его ошибка) приходит как есть.
+async function ask(path, q, signal) {
+  const response = await fetch(`${path}?${new URLSearchParams({ q })}`, { signal });
+  if (!response.ok) {
+    const wait = response.headers.get('Retry-After');
+    throw new Error(response.status === 429 ? `Лимит запросов исчерпан${wait ? `, повторите через ${wait} с` : ''}` : `Ошибка ${response.status}`);
+  }
+  return response.json();
+}
+
+async function suggest(q) {
+  controller?.abort(); // ответ на устаревший ввод не должен перекрыть свежий
+  controller = new AbortController();
+  try {
+    const { suggestions } = await ask('/suggest', q, controller.signal);
+    list.replaceChildren(...suggestions.map((item) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = item.text_ru;
+      button.addEventListener('click', () => choose(item.text_ru));
+      const row = document.createElement('li');
+      row.append(button);
+      return row;
+    }));
+  } catch (error) {
+    if (error.name !== 'AbortError') show(error.message, true);
+  }
+}
+
+// Выбранную подсказку разбираем через /parse: индекс, РКА, координата.
+async function choose(text) {
+  input.value = text;
+  list.replaceChildren();
+  try {
+    const { results } = await ask('/parse', text);
+    if (!results.length) return show('Адрес не найден', true);
+    const best = results[0];
+    const building = best.hierarchy.find((node) => node.type === 'building');
+    const [lon, lat] = best.point; // порядок [lon, lat], как в GeoJSON
+    const rows = [
+      ['Адрес', best.full_path_rus],
+      ['Индекс', building?.postcode ?? 'нет: адрес найден не до здания'],
+      ['РКА', building?.rca ?? '—'],
+      ['Точка (широта, долгота)', lat === null ? 'нет: адрес найден не до здания' : `${lat}, ${lon}`],
+    ];
+    if (best.match) rows.push(['Совпадение', `${best.match.level}, ${best.match.type}`]);
+    const dl = document.createElement('dl');
+    for (const [name, value] of rows) {
+      const dt = document.createElement('dt');
+      dt.textContent = name;
+      const dd = document.createElement('dd');
+      dd.textContent = value;
+      dl.append(dt, dd);
+    }
+    result.replaceChildren(dl);
+  } catch (error) {
+    show(error.message, true);
+  }
+}
+
+function show(message, isError) {
+  const paragraph = document.createElement('p');
+  paragraph.textContent = message;
+  if (isError) paragraph.className = 'error';
+  result.replaceChildren(paragraph);
+}
+</script>
+</body>
+</html>
