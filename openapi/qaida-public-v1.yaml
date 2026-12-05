@@ -1,0 +1,3173 @@
+openapi: 3.1.0
+info:
+  title: Qaida API — адреса Казахстана
+  version: 1.0.0
+  license:
+    name: MIT
+    identifier: MIT
+  summary: Разбор адреса, подсказки, поиск по коду и по координате
+  description: |
+    HTTP-API стандартизации адресов Казахстана. Принимает адрес в свободной форме на русском или казахском — с опечатками, сокращениями и лишними словами — и возвращает иерархию «область → город → улица → здание» с кодами КАТО, РКО и РКА, почтовыми индексами и координатами из государственного адресного регистра. Справочники целиком лежат в памяти, внешних запросов при разборе нет.
+
+    В описании только публичные ручки: разбор (`/parse*`), подсказки (`/suggest*`), поиск по коду и по координате (`/lookup`, `/nearby`) и открытое демо (`/demo/*`). Кабинет, карта на сайте и служебные ручки сюда не входят. Полная документация: https://qaida.io/docs. Условия использования: https://qaida.io/terms.
+
+    ## Ключ доступа
+
+    Каждый запрос, кроме `/demo/*`, несет персональный ключ в заголовке `X-Api-Key`. Ключ — 48 символов: цифры и строчные латинские буквы a–f. Заголовок должен быть ровно один; в параметрах URL ключ не принимается. Нет ключа, он неверен или отозван — ответ `401`.
+
+    Ключ выдается в кабинете на https://qaida.io после регистрации; дополнительные ключи — по запросу на qaida@tenzor-ai.com. Ключ секретный: вызывайте API со своего сервера, а не из браузера. Если адрес вводят пользователи вашего приложения, проксируйте запросы через свой сервер. Для карты и поля адреса на странице сайта есть отдельный браузерный ключ, он в это описание не входит.
+
+    Для `POST /parse/batch` нужно еще отдельное право. Без него ответ `403`. Право включается по запросу на qaida@tenzor-ai.com.
+
+    ## Формат
+
+    Параметры GET-запросов передаются в строке запроса, в UTF-8 с URL-кодированием: кириллицу кодируйте (в curl — `--data-urlencode`, в HTTP-библиотеках — передачей параметров словарем). Тело POST — JSON с заголовком `Content-Type: application/json`. Ответ — JSON в UTF-8, `Cache-Control: no-store`. Строка адреса — от 1 до 200 символов.
+
+    Пустой `results` или `suggestions` — нормальный ответ `200`: адрес не найден. Ошибкой он не считается.
+
+    `point` — пара `[lon, lat]`: долгота первой, как в GeoJSON. Если координаты нет, приходит `[null, null]`. Координаты хранятся с точностью около метра: цифры дальше пятого знака после запятой — шум хранения.
+
+    Коды реестра приходят числами JSON: КАТО — 9 цифр, РКО — 13, РКА — 15. Все они меньше 2^53 и безопасно читаются в JavaScript, но хранить их лучше строками или 64-битными целыми.
+
+    ## Лимиты
+
+    Частота запросов ограничивается на учетную запись, а не на IP-адрес: все ваши серверы и все пользователи вашего сервиса расходуют один запас. Разбор (`/parse`, `/parse/extended`, уровневые ручки, `/lookup`, `/nearby`), подсказки (все `/suggest*`) и пакетная обработка считаются отдельно. По умолчанию разбор — 2 запроса в секунду со всплеском до 10, подсказки — 5 в секунду со всплеском до 20. После регистрации действуют еще суточные лимиты, их числа — в кабинете. Лимиты и их увеличение — по запросу на qaida@tenzor-ai.com.
+
+    Когда запас исчерпан, сервер отвечает `429` с заголовком `Retry-After` — через сколько секунд можно повторить. При перегрузке сервер сразу отвечает `503` с `Retry-After: 1`, а не держит запрос в очереди. Повторять имеет смысл только `429` и `503`: остальные коды при повторе вернутся без изменений. Ставьте таймаут около 5 секунд. Тело запроса — не больше 256 КБ.
+
+    ## Ошибки
+
+    Тело ошибки — объект с полем `detail`. Обычно это строка. Для ошибок в параметрах запроса (`422`) `detail` — список, где каждый элемент указывает поле (`loc`) и причину (`msg`).
+
+    | Код | Когда |
+    | --- | --- |
+    | 401 | Нет ключа, неверный формат ключа, ключ отозван |
+    | 403 | `/parse/batch` без права на пакетную обработку |
+    | 404 | `/lookup`: кода нет в реестре или здание не привязано к улице |
+    | 408 | Тело POST-запроса не пришло за 5 секунд |
+    | 413 | Тело запроса больше 256 КБ |
+    | 422 | Параметр вне допустимого диапазона, не передан обязательный, не распознан `scope` или значение `include` и `exclude`; в `/parse/batch` — больше 100 адресов |
+    | 429 | Исчерпан лимит запросов |
+    | 503 | Сервер перегружен или проверка ключа временно недоступна |
+
+    ## Поля по дополнительному доступу
+
+    Состав полей ответа зависит от аккаунта. По п. 3.6 Условий использования API на бесплатном доступе Qaida вправе скрывать часть полей ответа или отдавать их в сокращенном виде; полный состав ответа доступен на платных пакетах. Доступ к ним открывается аккаунту по запросу на qaida@tenzor-ai.com. Без доступа ключ поля остается в ответе, а значение приходит строкой `"*****"` — в том числе вместо `null`: клиент видит «закрыто», а не «нет данных».
+
+    Закрыты семь полей:
+
+    - `cadastre_number` — кадастровый номер здания;
+    - `land_cadastre_number` — кадастровый номер земельного участка, на котором стоит здание;
+    - `floors` — этажность (при `include=building_info`);
+    - `flats_count` — число квартир и комнат в здании (при `include=building_info`);
+    - `non_residential_count` — число нежилых помещений в здании (при `include=building_info`);
+    - `market` — цены продажи и аренды за м² (при `include=prices`): вместо объекта приходит строка `"*****"`;
+    - РКА квартиры `rca` (при `include=apartment`).
+
+    Принимайте `"*****"` на месте любого из этих полей. Перечень закрытых полей и состав открытых могут меняться: о сокращении бесплатного доступа, об отключении ручки или поля Qaida сообщает письмом на почту аккаунта не позже чем за 14 дней (п. 3.4 Условий).
+
+    ## Публичное демо
+
+    Ручки `/demo/*` работают без ключа и обслуживают песочницу на https://qaida.io. Они ограничены по IP, отдают сокращенный ответ (без блока `match`; РКА и кадастровые номера — `"*****"`; внутренние идентификаторы `uid` — `null`; цены `market` и атрибуты дома `year_built`, `floors`, `flats_count`, `non_residential_count`, `complex_name` в демо открыты) и по п. 3.5 Условий предназначены только для ознакомления: встраивать их в свои продукты нельзя.
+  contact:
+    name: Qaida
+    url: https://qaida.io
+    email: qaida@tenzor-ai.com
+  termsOfService: https://qaida.io/terms
+externalDocs:
+  description: Полная документация API
+  url: https://qaida.io/docs
+servers:
+- url: https://api.qaida.io
+  description: Основной API
+tags:
+- name: Разбор адреса
+  description: 'Стандартизация адреса: иерархия, коды реестра, индексы, координата и оценка совпадения.'
+- name: Подсказки
+  description: Подсказки по мере ввода адреса.
+- name: Обратный поиск
+  description: Адрес по коду реестра (индекс, РКА) и здания рядом с точкой.
+- name: Демо
+  description: 'Открытые ручки песочницы qaida.io: без ключа, с лимитами по IP и сокращенным ответом. Для ознакомления, не
+    для интеграции.'
+security:
+- ApiKeyAuth: []
+paths:
+  /parse:
+    get:
+      operationId: parse
+      tags:
+      - Разбор адреса
+      summary: Стандартизовать один адрес
+      description: |
+        Полная стандартизация одного адреса: иерархия, коды реестра, индексы и координата. Возвращает до `top_k` кандидатов, лучший первым. Если город в строке не назван, а обычный разбор не дал подтвержденного адреса, улица по умолчанию ищется по всей стране (параметр `extended`); как прочитана строка, показывает блок `search`.
+
+        **Как читать `match`.** Адрес подтвержден до здания, если `match.level` равен `"house"`, а `match.type` не равен `"partial"`. `match.type`: `exact` — все совпало с реестром; `alias` — улица найдена по другому написанию или по дублю записи; `corrected` — в вводе что-то исправлено (см. `match.corrections`); `ambiguous` — несколько объектов подходят одинаково, первый — лучший по ранжированию; `partial` — часть ввода не нашлась или не прочитана, неподтвержденное лежит в `match.unmatched`. Если подходит несколько значений, `type` показывает самое строгое в порядке `partial` → `ambiguous` → `corrected` → `alias` → `exact`.
+
+        **Если адрес найден не полностью.** Нет такого номера дома: результат уровня улицы с `match.type = "partial"`, а ненайденный номер — в `unmatched` (`house:93`); ближайший номер сервис не подставляет. Номер в реестре записан иначе («102» → «102/41», «12/6» → «12 корпус 6»): сервис подставляет запись реестра, `match.type = "corrected"`, а в `corrections` — пара с `kind: "house"`. Для дроби «N/M», которой нет в реестре, при M от 10 (так часто пишут дом и квартиру) ответом будет дом N с `match.type = "partial"`, а «/M» останется в `match.unmatched`.
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Адрес в свободной форме, 1–200 символов.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: астана кабанбай батыра 11/5
+      - name: top_k
+        in: query
+        required: false
+        description: Сколько кандидатов вернуть; лучший первым.
+        schema:
+          type: integer
+          maximum: 10
+          minimum: 1
+          default: 3
+      - name: scope
+        in: query
+        required: false
+        description: 'Искать только внутри одной административной единицы. Значение — одно из трех: название («алматы», русское
+          или казахское, регистр не важен; без слов «город», «область» и сокращений), код КАТО («750000000», девять цифр)
+          или UID из `scope.uid` прошлого ответа («1»). Тип определяется по самому значению. Если единица в справочнике не
+          одна с таким названием, берется самая значимая (сначала города республиканского значения, затем области, затем остальные);
+          для однозначности передавайте КАТО. Если адреса в единице нет, `results` пуст: отката к поиску по стране не происходит.
+          Неизвестное значение — `422`. Если во вводе назван город вне единицы, ответ все равно берется из единицы, а в ответе
+          `scope_conflict` равен `true`.'
+        schema:
+          type: string
+          maxLength: 200
+      - name: include
+        in: query
+        required: false
+        description: Дополнительные данные списком через запятую, например `prices,building_info`. Запрошенное поле приходит
+          всегда; если данных нет, его значение `null`. Неизвестное значение — `422`. `prices` — объект `market` с ценами
+          за м²; `building_info` — год постройки, этажность, жилой комплекс и число помещений в узле здания; `apartment` —
+          квартира из строки. Значения `region_polygon`, `city_polygon` и `building_polygon` (границы и контуры) принимаются,
+          но пока добавляют только `null`. Часть полей закрыта по дополнительному доступу (см. описание API). Общая длина
+          параметра — до 200 символов.
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - region_polygon
+            - city_polygon
+            - building_polygon
+            - prices
+            - building_info
+            - apartment
+          uniqueItems: true
+      - name: exclude
+        in: query
+        required: false
+        description: Поля, которые не нужны в ответе, списком через запятую, например `rca,rco,cato`. Убранное поле отсутствует
+          в ответе целиком, а не приходит с `null`; убирается везде, где встречается. Поля `type` и `kind` у узлов не убираются,
+          блок `search` убрать нельзя. Неизвестное значение — `422`. Общая длина параметра — до 200 символов.
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - hierarchy
+            - full_path_rus
+            - full_path_kaz
+            - cato
+            - rco
+            - rca
+            - postcode
+            - oldPostcode
+            - cadastre_number
+            - land_cadastre_number
+            - match
+          uniqueItems: true
+      - name: extended
+        in: query
+        required: false
+        description: '`true` (по умолчанию) — если обычный разбор не дал подтвержденного адреса (в строке нет населенного
+          пункта, он стоит после номера дома или назван прежним именем), улица ищется по всей стране, а ответ помечается блоком
+          `search`. Дом в городе, который выбрал сервис, а не клиент, всегда приходит с `match.type = "partial"`; тип, который
+          дал поиск по стране, лежит в `search.engine_type`. `false` — только обычный разбор: улица ищется лишь внутри пункта,
+          названного во вводе. Вместе со `scope` параметр не действует: поиск по стране не включается никогда. Это не ручка
+          `/parse/extended`: там поиск по стране идет всегда и тип ответа не понижается.'
+        schema:
+          type: boolean
+          default: true
+      - name: units
+        in: query
+        required: false
+        description: '`true` (по умолчанию) — квартира или офис из строки сверяются с Адресным регистром. `false` — без сверки;
+          явно указанный номер помещения остается в `match.requested_unit`.'
+        schema:
+          type: boolean
+          default: true
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParseResponse'
+              example:
+                query: астана кабанбай батыра 11/5
+                results:
+                - hierarchy:
+                  - type: ats
+                    kind: country
+                    name_kz: Қазақстан
+                    name_ru: Казахстан
+                    type_kz: Республикасы
+                    type_ru: Республика
+                    rco: null
+                    cato: null
+                  - type: ats
+                    kind: city
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: ats
+                    kind: region
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: geo
+                    kind: street
+                    name_kz: Қабанбай Батыр
+                    name_ru: Қабанбай Батыр
+                    type_kz: Даңғылы
+                    type_ru: Проспект
+                    rco: 4000000237184
+                    cato: null
+                  - type: building
+                    kind: main
+                    number: 11/5
+                    rca: 202100297954282
+                    type_kz: Ғимарат
+                    type_ru: Здание
+                    cadastre_number: '*****'
+                    postcode: Z05T9X8
+                    oldPostcode: '010000'
+                  full_path_rus: Республика Казахстан, город республиканского значения Астана, проспект Қабанбай Батыр, здание
+                    11/5
+                  full_path_kaz: Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Қабанбай Батыр даңғылы, 11/5
+                    ғимарат
+                  point:
+                  - 71.41329956054688
+                  - 51.14006042480469
+                  match:
+                    level: house
+                    type: alias
+                    ambiguous: false
+                    unmatched: []
+                    corrections: []
+                scope: null
+                scope_conflict: null
+                search: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /parse/region:
+    get:
+      operationId: parseRegion
+      tags:
+      - Разбор адреса
+      summary: Стандартизовать адрес внутри области
+      description: 'То же, что `/parse`, но `scope` обязателен и разрешается только среди областей и городов республиканского
+        значения (20 единиц верхнего уровня). Нужна там, где область лежит в вашей базе отдельной колонкой: имя само по себе
+        двусмысленно — «Алматы» это и город, и по-казахски Алматинская область. Параметра `extended` нет: поиск по стране
+        не включается, `search` в ответе всегда `null`. Тип единицы, которую взял сервис, виден в `scope.type_ru`.'
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Адрес, 1–200 символов. Область в строке повторять не нужно.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: каргалы алатау 77
+      - name: scope
+        in: query
+        required: true
+        description: 'Область или город республиканского значения: название, код КАТО или UID. Разрешается только среди 20
+          единиц верхнего уровня (17 областей и Алматы, Астана, Шымкент). Значение другого уровня — `422` с указанием, чем
+          оно является. Казахское «Алматы» здесь означает город; для Алматинской области передавайте «алматинская» или КАТО
+          `190000000`.'
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: алматинская
+      - name: top_k
+        in: query
+        required: false
+        description: Сколько кандидатов вернуть; лучший первым.
+        schema:
+          type: integer
+          maximum: 10
+          minimum: 1
+          default: 3
+      - name: include
+        in: query
+        required: false
+        description: Дополнительные данные списком через запятую, например `prices,building_info`. Запрошенное поле приходит
+          всегда; если данных нет, его значение `null`. Неизвестное значение — `422`. `prices` — объект `market` с ценами
+          за м²; `building_info` — год постройки, этажность, жилой комплекс и число помещений в узле здания; `apartment` —
+          квартира из строки. Значения `region_polygon`, `city_polygon` и `building_polygon` (границы и контуры) принимаются,
+          но пока добавляют только `null`. Часть полей закрыта по дополнительному доступу (см. описание API). Общая длина
+          параметра — до 200 символов.
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - region_polygon
+            - city_polygon
+            - building_polygon
+            - prices
+            - building_info
+            - apartment
+          uniqueItems: true
+      - name: exclude
+        in: query
+        required: false
+        description: Поля, которые не нужны в ответе, списком через запятую, например `rca,rco,cato`. Убранное поле отсутствует
+          в ответе целиком, а не приходит с `null`; убирается везде, где встречается. Поля `type` и `kind` у узлов не убираются,
+          блок `search` убрать нельзя. Неизвестное значение — `422`. Общая длина параметра — до 200 символов.
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - hierarchy
+            - full_path_rus
+            - full_path_kaz
+            - cato
+            - rco
+            - rca
+            - postcode
+            - oldPostcode
+            - cadastre_number
+            - land_cadastre_number
+            - match
+          uniqueItems: true
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParseResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /parse/city:
+    get:
+      operationId: parseCity
+      tags:
+      - Разбор адреса
+      summary: Стандартизовать адрес внутри города
+      description: 'То же, что `/parse`, но `scope` обязателен и разрешается только среди 91 города республиканского, областного
+        и районного значения. Нужна там, где город лежит в вашей базе отдельной колонкой: «Абай» — и область, и город в Карагандинской
+        области. Параметра `extended` нет: поиск по стране не включается, `search` в ответе всегда `null`.'
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Адрес, 1–200 символов. Город в строке повторять не нужно.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: достык 89б
+      - name: scope
+        in: query
+        required: true
+        description: 'Город республиканского, областного или районного значения: название, код КАТО или UID. Разрешается только
+          среди 91 города. Значение другого уровня — `422` с указанием, чем оно является.'
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: алматы
+      - name: top_k
+        in: query
+        required: false
+        description: Сколько кандидатов вернуть; лучший первым.
+        schema:
+          type: integer
+          maximum: 10
+          minimum: 1
+          default: 3
+      - name: include
+        in: query
+        required: false
+        description: Дополнительные данные списком через запятую, например `prices,building_info`. Запрошенное поле приходит
+          всегда; если данных нет, его значение `null`. Неизвестное значение — `422`. `prices` — объект `market` с ценами
+          за м²; `building_info` — год постройки, этажность, жилой комплекс и число помещений в узле здания; `apartment` —
+          квартира из строки. Значения `region_polygon`, `city_polygon` и `building_polygon` (границы и контуры) принимаются,
+          но пока добавляют только `null`. Часть полей закрыта по дополнительному доступу (см. описание API). Общая длина
+          параметра — до 200 символов.
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - region_polygon
+            - city_polygon
+            - building_polygon
+            - prices
+            - building_info
+            - apartment
+          uniqueItems: true
+      - name: exclude
+        in: query
+        required: false
+        description: Поля, которые не нужны в ответе, списком через запятую, например `rca,rco,cato`. Убранное поле отсутствует
+          в ответе целиком, а не приходит с `null`; убирается везде, где встречается. Поля `type` и `kind` у узлов не убираются,
+          блок `search` убрать нельзя. Неизвестное значение — `422`. Общая длина параметра — до 200 символов.
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - hierarchy
+            - full_path_rus
+            - full_path_kaz
+            - cato
+            - rco
+            - rca
+            - postcode
+            - oldPostcode
+            - cadastre_number
+            - land_cadastre_number
+            - match
+          uniqueItems: true
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParseResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /parse/extended:
+    get:
+      operationId: parseExtended
+      tags:
+      - Разбор адреса
+      summary: Стандартизовать адрес, улицу без города искать по всей стране
+      description: 'Разбор, в котором улица без населенного пункта всегда ищется по всей стране: «достык 8» дает дома 8 на
+        улицах Достык разных городов, с полной иерархией у каждого. Это не то же самое, что параметр `extended` у `/parse`:
+        там поиск по стране идет, только если обычный разбор не дал подтвержденного адреса, а здесь строку всегда читает поиск
+        по стране, и тип ответа не понижается: дом может прийти с `match.type` `exact` или `ambiguous`. Если город, район
+        или область названы в строке, поиск идет только внутри них («алматы жандосова 2» → Алматы). Параметр `scope` главнее
+        строки; тогда `search.mode` равен `context`. Блок `search` есть в каждом ответе.'
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Адрес, 1–200 символов. Населенный пункт можно не называть.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: достык 8
+      - name: top_k
+        in: query
+        required: false
+        description: Сколько кандидатов вернуть; лучший первым.
+        schema:
+          type: integer
+          maximum: 10
+          minimum: 1
+          default: 3
+      - name: scope
+        in: query
+        required: false
+        description: 'Искать только внутри одной административной единицы. Значение — одно из трех: название («алматы», русское
+          или казахское, регистр не важен; без слов «город», «область» и сокращений), код КАТО («750000000», девять цифр)
+          или UID из `scope.uid` прошлого ответа («1»). Тип определяется по самому значению. Если единица в справочнике не
+          одна с таким названием, берется самая значимая (сначала города республиканского значения, затем области, затем остальные);
+          для однозначности передавайте КАТО. Если адреса в единице нет, `results` пуст: отката к поиску по стране не происходит.
+          Неизвестное значение — `422`. Если во вводе назван город вне единицы, ответ все равно берется из единицы, а в ответе
+          `scope_conflict` равен `true`.'
+        schema:
+          type: string
+          maxLength: 200
+      - name: include
+        in: query
+        required: false
+        description: Дополнительные данные списком через запятую, например `prices,building_info`. Запрошенное поле приходит
+          всегда; если данных нет, его значение `null`. Неизвестное значение — `422`. `prices` — объект `market` с ценами
+          за м²; `building_info` — год постройки, этажность, жилой комплекс и число помещений в узле здания; `apartment` —
+          квартира из строки. Значения `region_polygon`, `city_polygon` и `building_polygon` (границы и контуры) принимаются,
+          но пока добавляют только `null`. Часть полей закрыта по дополнительному доступу (см. описание API). Общая длина
+          параметра — до 200 символов.
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - region_polygon
+            - city_polygon
+            - building_polygon
+            - prices
+            - building_info
+            - apartment
+          uniqueItems: true
+      - name: exclude
+        in: query
+        required: false
+        description: Поля, которые не нужны в ответе, списком через запятую, например `rca,rco,cato`. Убранное поле отсутствует
+          в ответе целиком, а не приходит с `null`; убирается везде, где встречается. Поля `type` и `kind` у узлов не убираются,
+          блок `search` убрать нельзя. Неизвестное значение — `422`. Общая длина параметра — до 200 символов.
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - hierarchy
+            - full_path_rus
+            - full_path_kaz
+            - cato
+            - rco
+            - rca
+            - postcode
+            - oldPostcode
+            - cadastre_number
+            - land_cadastre_number
+            - match
+          uniqueItems: true
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExtendedParseResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /parse/batch:
+    post:
+      operationId: parseBatch
+      tags:
+      - Разбор адреса
+      summary: Стандартизовать до 100 адресов одним запросом
+      description: 'Для выгрузок и чистки адресной базы. Нужны действующий ключ и отдельно выданное право на пакетную обработку
+        (без права — `403`). Каждая строка пачки разбирается обычным разбором, как `/parse` с `extended=false`: поиск по стране
+        не включается, блока `search` нет. Поэтому на строке без города ответ отличается от `/parse` по умолчанию: «достык
+        89б» без `scope` — это село Достык, а «абая 135» — пустой `results`. Чтобы ответы совпадали, передавайте город в `scope`
+        или вызывайте `/parse` с `extended=false`. Адрес, который не разобрался, дает пустой `results`, остальная пачка обрабатывается
+        как обычно. `scope_conflict` ставится у каждого адреса отдельно. В одном запросе не больше 100 адресов, тело запроса
+        — не больше 256 КБ.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchParseRequest'
+            example:
+              addresses:
+              - достык 89б
+              - астана кабанбай батыра 11/5
+              scope: алматы
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchParseResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/BatchForbidden'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /suggest:
+    get:
+      operationId: suggest
+      tags:
+      - Подсказки
+      summary: Подсказки по частичному вводу
+      description: 'Подсказки по мере ввода адреса: населенные пункты, улицы и дома, которые продолжают набранную строку.
+        В подсказках нет кодов реестра, индексов и иерархии: когда пользователь выбрал вариант, полную структуру получите
+        через `/parse`. Если населенного пункта во вводе нет, в список встают улицы и дома по всей стране, а блок `search`
+        показывает, как это сделано (параметр `extended`).'
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Набранная часть адреса, 1–200 символов.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: алматы абылай х
+      - name: limit
+        in: query
+        required: false
+        description: Сколько подсказок вернуть.
+        schema:
+          type: integer
+          maximum: 20
+          minimum: 1
+          default: 10
+      - name: scope
+        in: query
+        required: false
+        description: 'Искать только внутри одной административной единицы. Значение — одно из трех: название («алматы», русское
+          или казахское, регистр не важен; без слов «город», «область» и сокращений), код КАТО («750000000», девять цифр)
+          или UID из `scope.uid` прошлого ответа («1»). Тип определяется по самому значению. Если единица в справочнике не
+          одна с таким названием, берется самая значимая (сначала города республиканского значения, затем области, затем остальные);
+          для однозначности передавайте КАТО. Если адреса в единице нет, `results` пуст: отката к поиску по стране не происходит.
+          Неизвестное значение — `422`. Если во вводе назван город вне единицы, ответ все равно берется из единицы, а в ответе
+          `scope_conflict` равен `true`.'
+        schema:
+          type: string
+          maxLength: 200
+      - name: extended
+        in: query
+        required: false
+        description: '`true` (по умолчанию) — если обычных подсказок нет или первая из них не улица и не дом, в список встают
+          улицы и дома по всей стране, а ответ помечается блоком `search`. Пока набирают слово, порядок такой: область или
+          город, название которых набирают (от трех букв; на двух — только Алматы, Астана, Шымкент), затем улицы по стране,
+          затем обычные подсказки — села, районы и прочее. Список не длиннее `limit`, поэтому часть обычных подсказок из него
+          выпадает: при `limit` больше одного хотя бы одна остается. `false` — только обычные подсказки. Вместе со `scope`
+          параметр не действует.'
+        schema:
+          type: boolean
+          default: true
+      - name: units
+        in: query
+        required: false
+        description: '`false` (по умолчанию) — обычные подсказки. `true` — на вводе с квартирой подсказываются квартиры дома
+          из Адресного регистра (`kind = "apartment"`).'
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestResponse'
+              example:
+                query: алматы абылай х
+                suggestions:
+                - kind: street
+                  uid: 156094
+                  text_ru: Республика Казахстан, город республиканского значения Алматы, проспект Абылай хана
+                  text_kz: Қазақстан республикасы, Алматы республикалық маңызы бар қаласы, Абылай хан даңғылы
+                  point:
+                  - null
+                  - null
+                - kind: street
+                  uid: 71334
+                  text_ru: Республика Казахстан, город республиканского значения Алматы, микрорайон Мадениет, улица Абылай
+                    хан
+                  text_kz: Қазақстан республикасы, Алматы республикалық маңызы бар қаласы, Мәдениет шағын ауданы, Абылай хан
+                    көшесі
+                  point:
+                  - null
+                  - null
+                - kind: street
+                  uid: 8725
+                  text_ru: Республика Казахстан, область Алматинская, район Карасайский, город районного значения Каскелен,
+                    улица Абылай Хан
+                  text_kz: Қазақстан республикасы, Алматы облысы, Қарасай ауданы, Қаскелең аудандық маңызы бар қаласы, Абылай
+                    Хан көшесі
+                  point:
+                  - null
+                  - null
+                scope: null
+                search: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /suggest/compact:
+    get:
+      operationId: suggestCompact
+      tags:
+      - Подсказки
+      summary: Подсказки с короткой подписью
+      description: 'Те же подсказки, что у `/suggest`, в том же порядке, с теми же параметрами. Отличаются только `text_ru`
+        и `text_kz`: без «Республика Казахстан» и с короткими типами — «город Алматы» вместо «город республиканского значения
+        Алматы», «район» вместо «район в городе». Типы из одного-двух слов («область», «сельский округ», «улица») не меняются.
+        Подпись рассчитана на строку ввода.'
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Набранная часть адреса, 1–200 символов.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: алматы достык 89
+      - name: limit
+        in: query
+        required: false
+        description: Сколько подсказок вернуть.
+        schema:
+          type: integer
+          maximum: 20
+          minimum: 1
+          default: 10
+      - name: scope
+        in: query
+        required: false
+        description: 'Искать только внутри одной административной единицы. Значение — одно из трех: название («алматы», русское
+          или казахское, регистр не важен; без слов «город», «область» и сокращений), код КАТО («750000000», девять цифр)
+          или UID из `scope.uid` прошлого ответа («1»). Тип определяется по самому значению. Если единица в справочнике не
+          одна с таким названием, берется самая значимая (сначала города республиканского значения, затем области, затем остальные);
+          для однозначности передавайте КАТО. Если адреса в единице нет, `results` пуст: отката к поиску по стране не происходит.
+          Неизвестное значение — `422`. Если во вводе назван город вне единицы, ответ все равно берется из единицы, а в ответе
+          `scope_conflict` равен `true`.'
+        schema:
+          type: string
+          maxLength: 200
+      - name: extended
+        in: query
+        required: false
+        description: '`true` (по умолчанию) — если обычных подсказок нет или первая из них не улица и не дом, в список встают
+          улицы и дома по всей стране, а ответ помечается блоком `search`. Пока набирают слово, порядок такой: область или
+          город, название которых набирают (от трех букв; на двух — только Алматы, Астана, Шымкент), затем улицы по стране,
+          затем обычные подсказки — села, районы и прочее. Список не длиннее `limit`, поэтому часть обычных подсказок из него
+          выпадает: при `limit` больше одного хотя бы одна остается. `false` — только обычные подсказки. Вместе со `scope`
+          параметр не действует.'
+        schema:
+          type: boolean
+          default: true
+      - name: units
+        in: query
+        required: false
+        description: '`false` (по умолчанию) — обычные подсказки. `true` — на вводе с квартирой подсказываются квартиры дома
+          из Адресного регистра (`kind = "apartment"`).'
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestResponse'
+              example:
+                query: алматы абылай х
+                suggestions:
+                - kind: street
+                  uid: 156094
+                  text_ru: город Алматы, проспект Абылай хана
+                  text_kz: Алматы қаласы, Абылай хан даңғылы
+                  point:
+                  - null
+                  - null
+                - kind: street
+                  uid: 71334
+                  text_ru: город Алматы, микрорайон Мадениет, улица Абылай хан
+                  text_kz: Алматы қаласы, Мәдениет шағын ауданы, Абылай хан көшесі
+                  point:
+                  - null
+                  - null
+                - kind: street
+                  uid: 8725
+                  text_ru: область Алматинская, район Карасайский, город Каскелен, улица Абылай Хан
+                  text_kz: Алматы облысы, Қарасай ауданы, Қаскелең қаласы, Абылай Хан көшесі
+                  point:
+                  - null
+                  - null
+                scope: null
+                search: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /suggest/region:
+    get:
+      operationId: suggestRegion
+      tags:
+      - Подсказки
+      summary: Подсказки внутри области
+      description: 'То же, что `/suggest`, но `scope` обязателен и разрешается только среди областей и городов республиканского
+        значения, как у `/parse/region`. Основной сценарий: область выбрана в форме отдельным полем, а пользователь набирает
+        только улицу. Подсказки приходят только из этой области. Параметра `extended` нет, `search` в ответе всегда `null`.'
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Набранная часть адреса, 1–200 символов.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: каргалы ала
+      - name: scope
+        in: query
+        required: true
+        description: 'Область или город республиканского значения: название, код КАТО или UID. Разрешается только среди 20
+          единиц верхнего уровня (17 областей и Алматы, Астана, Шымкент). Значение другого уровня — `422` с указанием, чем
+          оно является. Казахское «Алматы» здесь означает город; для Алматинской области передавайте «алматинская» или КАТО
+          `190000000`.'
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: алматинская
+      - name: limit
+        in: query
+        required: false
+        description: Сколько подсказок вернуть.
+        schema:
+          type: integer
+          maximum: 20
+          minimum: 1
+          default: 10
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /suggest/city:
+    get:
+      operationId: suggestCity
+      tags:
+      - Подсказки
+      summary: Подсказки внутри города
+      description: 'То же, что `/suggest`, но `scope` обязателен и разрешается только среди 91 города, как у `/parse/city`.
+        Основной сценарий: город выбран в форме отдельным полем, а пользователь набирает только улицу. Подсказки приходят
+        только из этого города, даже если его название во вводе не встречается. Параметра `extended` нет, `search` в ответе
+        всегда `null`.'
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Набранная часть адреса, 1–200 символов.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: торайг
+      - name: scope
+        in: query
+        required: true
+        description: 'Город республиканского, областного или районного значения: название, код КАТО или UID. Разрешается только
+          среди 91 города. Значение другого уровня — `422` с указанием, чем оно является.'
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: экибастуз
+      - name: limit
+        in: query
+        required: false
+        description: Сколько подсказок вернуть.
+        schema:
+          type: integer
+          maximum: 20
+          minimum: 1
+          default: 10
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestResponse'
+              example:
+                query: торайг
+                suggestions:
+                - kind: street
+                  uid: 12960
+                  text_ru: Республика Казахстан, область Павлодарская, город областного значения Экибастуз, улица С Торайгырова
+                  text_kz: Қазақстан республикасы, Павлодар облысы, Екібастұз облыстық маңызы бар қаласы, С Торайғыров көшесі
+                  point:
+                  - null
+                  - null
+                scope:
+                  uid: 66
+                  kato: 552210000
+                  name_ru: Экибастуз
+                  name_kz: Екібастұз
+                  type_ru: Город областного значения
+                  type_kz: Облыстық маңызы бар қаласы
+                  matched_by: name
+                search: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /suggest/extended:
+    get:
+      operationId: suggestExtended
+      tags:
+      - Подсказки
+      summary: Подсказки, улицу без города искать по всей стране
+      description: 'Подсказки, в которых улица без населенного пункта всегда ищется по всей стране, как в `/parse/extended`.
+        На «дост» приходят улицы разных городов, на «достык 8» — дома 8 на этих улицах. Это не то же самое, что параметр `extended`
+        у `/suggest`: там подсказки по стране появляются, только когда обычных подсказок нет или первая из них не улица и
+        не дом. Названный в строке город держит подсказки внутри себя; со `scope` это обычные подсказки в области (`search.mode
+        = "context"`). Блок `search` есть в каждом ответе. Ввод, завершенный пробелом, читается так же, как в `/parse/extended`.'
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Набранная часть адреса, 1–200 символов. Населенный пункт можно не называть.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: достык 8
+      - name: limit
+        in: query
+        required: false
+        description: Сколько подсказок вернуть.
+        schema:
+          type: integer
+          maximum: 20
+          minimum: 1
+          default: 10
+      - name: scope
+        in: query
+        required: false
+        description: 'Искать только внутри одной административной единицы. Значение — одно из трех: название («алматы», русское
+          или казахское, регистр не важен; без слов «город», «область» и сокращений), код КАТО («750000000», девять цифр)
+          или UID из `scope.uid` прошлого ответа («1»). Тип определяется по самому значению. Если единица в справочнике не
+          одна с таким названием, берется самая значимая (сначала города республиканского значения, затем области, затем остальные);
+          для однозначности передавайте КАТО. Если адреса в единице нет, `results` пуст: отката к поиску по стране не происходит.
+          Неизвестное значение — `422`. Если во вводе назван город вне единицы, ответ все равно берется из единицы, а в ответе
+          `scope_conflict` равен `true`.'
+        schema:
+          type: string
+          maxLength: 200
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExtendedSuggestResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /suggest/compact/extended:
+    get:
+      operationId: suggestCompactExtended
+      tags:
+      - Подсказки
+      summary: Подсказки по стране с короткой подписью
+      description: То же, что `/suggest/extended`; отличается только короткой подписью `text_ru` и `text_kz`, как `/suggest/compact`.
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Набранная часть адреса, 1–200 символов. Населенный пункт можно не называть.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: достык 8
+      - name: limit
+        in: query
+        required: false
+        description: Сколько подсказок вернуть.
+        schema:
+          type: integer
+          maximum: 20
+          minimum: 1
+          default: 10
+      - name: scope
+        in: query
+        required: false
+        description: 'Искать только внутри одной административной единицы. Значение — одно из трех: название («алматы», русское
+          или казахское, регистр не важен; без слов «город», «область» и сокращений), код КАТО («750000000», девять цифр)
+          или UID из `scope.uid` прошлого ответа («1»). Тип определяется по самому значению. Если единица в справочнике не
+          одна с таким названием, берется самая значимая (сначала города республиканского значения, затем области, затем остальные);
+          для однозначности передавайте КАТО. Если адреса в единице нет, `results` пуст: отката к поиску по стране не происходит.
+          Неизвестное значение — `422`. Если во вводе назван город вне единицы, ответ все равно берется из единицы, а в ответе
+          `scope_conflict` равен `true`.'
+        schema:
+          type: string
+          maxLength: 200
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExtendedSuggestResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /lookup:
+    get:
+      operationId: lookup
+      tags:
+      - Обратный поиск
+      summary: Адрес по почтовому индексу или РКА
+      description: 'Адрес по коду из реестра: новому или старому почтовому индексу или РКА. Вид кода определяется по самой
+        строке. Поле `match` в результатах здесь `null`: строку разбирать не пришлось. Если кода нет в реестре или здание
+        не привязано к улице, ответ `404`; строка, не похожая на код, — `422`.'
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: 'Код из реестра в одном из форматов; вид определяется по самой строке, регистр и пробелы по краям не
+          важны. Новый почтовый индекс — `A00A0A0` (например `Z05T9X8`): здание, почти всегда одно, изредка два. РКА — 15
+          цифр (`202100297954282`): здание. Старый индекс — 4–6 цифр (`050010`): населенный пункт, к которому относится большинство
+          зданий с этим индексом; здание по старому индексу не определить.'
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: Z05T9X8
+      - name: include
+        in: query
+        required: false
+        description: Дополнительные данные списком через запятую, например `prices,building_info`. Запрошенное поле приходит
+          всегда; если данных нет, его значение `null`. Неизвестное значение — `422`. `prices` — объект `market` с ценами
+          за м²; `building_info` — год постройки, этажность, жилой комплекс и число помещений в узле здания; `apartment` —
+          квартира из строки. Значения `region_polygon`, `city_polygon` и `building_polygon` (границы и контуры) принимаются,
+          но пока добавляют только `null`. Часть полей закрыта по дополнительному доступу (см. описание API). Общая длина
+          параметра — до 200 символов.
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - region_polygon
+            - city_polygon
+            - building_polygon
+            - prices
+            - building_info
+            - apartment
+          uniqueItems: true
+      - name: exclude
+        in: query
+        required: false
+        description: Поля, которые не нужны в ответе, списком через запятую, например `rca,rco,cato`. Убранное поле отсутствует
+          в ответе целиком, а не приходит с `null`; убирается везде, где встречается. Поля `type` и `kind` у узлов не убираются,
+          блок `search` убрать нельзя. Неизвестное значение — `422`. Общая длина параметра — до 200 символов.
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - hierarchy
+            - full_path_rus
+            - full_path_kaz
+            - cato
+            - rco
+            - rca
+            - postcode
+            - oldPostcode
+            - cadastre_number
+            - land_cadastre_number
+            - match
+          uniqueItems: true
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LookupResponse'
+              example:
+                query: Z05T9X8
+                matched_by: postcode
+                house_count: 1
+                results:
+                - hierarchy:
+                  - type: ats
+                    kind: country
+                    name_kz: Қазақстан
+                    name_ru: Казахстан
+                    type_kz: Республикасы
+                    type_ru: Республика
+                    rco: null
+                    cato: null
+                  - type: ats
+                    kind: city
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: ats
+                    kind: region
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: geo
+                    kind: street
+                    name_kz: Қабанбай Батыр
+                    name_ru: Қабанбай Батыр
+                    type_kz: Даңғылы
+                    type_ru: Проспект
+                    rco: 4000000237184
+                    cato: null
+                  - type: building
+                    kind: main
+                    number: 11/5
+                    rca: 202100297954282
+                    type_kz: Ғимарат
+                    type_ru: Здание
+                    cadastre_number: '*****'
+                    postcode: Z05T9X8
+                    oldPostcode: '010000'
+                  full_path_rus: Республика Казахстан, город республиканского значения Астана, проспект Қабанбай Батыр, здание
+                    11/5
+                  full_path_kaz: Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Қабанбай Батыр даңғылы, 11/5
+                    ғимарат
+                  point:
+                  - 71.41329956054688
+                  - 51.14006042480469
+                  match: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /nearby:
+    get:
+      operationId: nearby
+      tags:
+      - Обратный поиск
+      summary: Здания рядом с точкой
+      description: 'Здания рядом с точкой, ближние первыми. Каждый результат — обычный объект результата с двумя дополнительными
+        полями: `distance_m` — расстояние от точки запроса в метрах с точностью до 0,1 и `shared_point` — сколько зданий записано
+        в реестре ровно в этой же точке (1 — ответ про это здание; сотня — реестр знает лишь квартал). Поле `match` в результатах
+        `null`.'
+      parameters:
+      - name: lat
+        in: query
+        required: true
+        description: Широта точки, градусы. Точки вне Казахстана (вне широт 40–56° и долгот 46–88°) дают пустой `results`.
+        schema:
+          type: number
+          maximum: 90
+          minimum: -90
+        example: 51.14006
+      - name: lon
+        in: query
+        required: true
+        description: Долгота точки, градусы.
+        schema:
+          type: number
+          maximum: 180
+          minimum: -180
+        example: 71.4133
+      - name: limit
+        in: query
+        required: false
+        description: Сколько зданий вернуть, ближние первыми.
+        schema:
+          type: integer
+          maximum: 20
+          minimum: 1
+          default: 5
+      - name: radius_m
+        in: query
+        required: false
+        description: Радиус поиска, метры. Принимаются значения до 50 000, но фактически поиск идет не дальше 1 000 м.
+        schema:
+          type: number
+          maximum: 50000
+          exclusiveMinimum: 0
+          default: 500.0
+      - name: include
+        in: query
+        required: false
+        description: Дополнительные данные списком через запятую, например `prices,building_info`. Запрошенное поле приходит
+          всегда; если данных нет, его значение `null`. Неизвестное значение — `422`. `prices` — объект `market` с ценами
+          за м²; `building_info` — год постройки, этажность, жилой комплекс и число помещений в узле здания; `apartment` —
+          квартира из строки. Значения `region_polygon`, `city_polygon` и `building_polygon` (границы и контуры) принимаются,
+          но пока добавляют только `null`. Часть полей закрыта по дополнительному доступу (см. описание API). Общая длина
+          параметра — до 200 символов.
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - region_polygon
+            - city_polygon
+            - building_polygon
+            - prices
+            - building_info
+            - apartment
+          uniqueItems: true
+      - name: exclude
+        in: query
+        required: false
+        description: Поля, которые не нужны в ответе, списком через запятую, например `rca,rco,cato`. Убранное поле отсутствует
+          в ответе целиком, а не приходит с `null`; убирается везде, где встречается. Поля `type` и `kind` у узлов не убираются,
+          блок `search` убрать нельзя. Неизвестное значение — `422`. Общая длина параметра — до 200 символов.
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - hierarchy
+            - full_path_rus
+            - full_path_kaz
+            - cato
+            - rco
+            - rca
+            - postcode
+            - oldPostcode
+            - cadastre_number
+            - land_cadastre_number
+            - match
+          uniqueItems: true
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NearbyResponse'
+              example:
+                query:
+                  lat: 51.14006042480469
+                  lon: 71.41329956054688
+                results:
+                - hierarchy:
+                  - type: ats
+                    kind: country
+                    name_kz: Қазақстан
+                    name_ru: Казахстан
+                    type_kz: Республикасы
+                    type_ru: Республика
+                    rco: null
+                    cato: null
+                  - type: ats
+                    kind: city
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: ats
+                    kind: region
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: geo
+                    kind: street
+                    name_kz: Қабанбай Батыр
+                    name_ru: Қабанбай Батыр
+                    type_kz: Даңғылы
+                    type_ru: Проспект
+                    rco: 4000000237184
+                    cato: null
+                  - type: building
+                    kind: main
+                    number: 11/5
+                    rca: 202100297954282
+                    type_kz: Ғимарат
+                    type_ru: Здание
+                    cadastre_number: '*****'
+                    postcode: Z05T9X8
+                    oldPostcode: '010000'
+                  full_path_rus: Республика Казахстан, город республиканского значения Астана, проспект Қабанбай Батыр, здание
+                    11/5
+                  full_path_kaz: Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Қабанбай Батыр даңғылы, 11/5
+                    ғимарат
+                  point:
+                  - 71.41329956054688
+                  - 51.14006042480469
+                  match: null
+                  distance_m: 0.0
+                  shared_point: 1
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /demo/parse:
+    get:
+      operationId: demoParse
+      tags:
+      - Демо
+      summary: 'Демо: стандартизовать адрес'
+      description: |-
+        Открытый вариант `/parse` для песочницы на qaida.io: без ключа, с лимитом по IP и сокращенным ответом — без блока `match`, РКА и кадастровые номера приходят строкой `"*****"`, внутренние `uid` не публикуются (`scope.uid` отсутствует). Индексы и координаты остаются. Цены `market` и атрибуты дома (`year_built`, `floors`, `flats_count`, `non_residential_count`, `complex_name`) в демо открыты. До 3 результатов. Параметров `include`, `exclude` и `units` нет. Только для ознакомления: встраивать в свои продукты нельзя.
+
+        **Лимит по IP.** `/demo/parse`, `/demo/parse/extended`, `/demo/lookup` и `/demo/nearby` делят одну корзину: вместимость 120 запросов, пополнение 120 в час. Это не квота за скользящий час. Лимит исчерпан — `429` с `Retry-After`.
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Адрес в свободной форме, 2–200 символов.
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 200
+        example: астана кабанбай батыра 11/5
+      - name: top_k
+        in: query
+        required: false
+        description: Сколько кандидатов вернуть; лучший первым. В демо — не больше 3.
+        schema:
+          type: integer
+          maximum: 3
+          minimum: 1
+          default: 3
+      - name: scope
+        in: query
+        required: false
+        description: 'Искать только внутри одной административной единицы. Значение — одно из трех: название («алматы», русское
+          или казахское, регистр не важен; без слов «город», «область» и сокращений), код КАТО («750000000», девять цифр)
+          или UID из `scope.uid` прошлого ответа («1»). Тип определяется по самому значению. Если единица в справочнике не
+          одна с таким названием, берется самая значимая (сначала города республиканского значения, затем области, затем остальные);
+          для однозначности передавайте КАТО. Если адреса в единице нет, `results` пуст: отката к поиску по стране не происходит.
+          Неизвестное значение — `422`. Если во вводе назван город вне единицы, ответ все равно берется из единицы, а в ответе
+          `scope_conflict` равен `true`.'
+        schema:
+          type: string
+          maxLength: 200
+      - name: extended
+        in: query
+        required: false
+        description: '`true` (по умолчанию) — если обычный разбор не дал подтвержденного адреса (в строке нет населенного
+          пункта, он стоит после номера дома или назван прежним именем), улица ищется по всей стране, а ответ помечается блоком
+          `search`. Дом в городе, который выбрал сервис, а не клиент, всегда приходит с `match.type = "partial"`; тип, который
+          дал поиск по стране, лежит в `search.engine_type`. `false` — только обычный разбор: улица ищется лишь внутри пункта,
+          названного во вводе. Вместе со `scope` параметр не действует: поиск по стране не включается никогда. Это не ручка
+          `/parse/extended`: там поиск по стране идет всегда и тип ответа не понижается.'
+        schema:
+          type: boolean
+          default: true
+      security: []
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParseResponse'
+              example:
+                query: астана кабанбай батыра 11/5
+                results:
+                - hierarchy:
+                  - type: ats
+                    kind: country
+                    name_kz: Қазақстан
+                    name_ru: Казахстан
+                    type_kz: Республикасы
+                    type_ru: Республика
+                  - type: ats
+                    kind: city
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: ats
+                    kind: region
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: ats
+                    kind: district
+                    name_kz: Нұра
+                    name_ru: Нұра
+                    type_kz: Қала ішіндегі аудан
+                    type_ru: Район в городе
+                    rco: 3000000010287
+                    cato: 711510000
+                  - type: geo
+                    kind: street
+                    name_kz: Қабанбай Батыр
+                    name_ru: Қабанбай Батыр
+                    type_kz: Даңғылы
+                    type_ru: Проспект
+                    rco: 4000000237184
+                  - type: building
+                    kind: main
+                    number: 11/5
+                    rca: '*****'
+                    type_kz: Ғимарат
+                    type_ru: Здание
+                    postcode: Z05T9X8
+                    oldPostcode: '010000'
+                    year_built: 2021
+                    floors: 2
+                    flats_count: 0
+                    non_residential_count: 65
+                    land_cadastre_number: '*****'
+                  full_path_rus: Республика Казахстан, город республиканского значения Астана, район Нұра, проспект Қабанбай
+                    Батыр, здание 11/5
+                  full_path_kaz: Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Нұра ауданы, Қабанбай Батыр
+                    даңғылы, 11/5 ғимарат
+                  point:
+                  - 71.41329956054688
+                  - 51.14006042480469
+                  market:
+                    sale_m2: 713939
+                    rent_m2: 5674
+                    sale_source: street
+                    rent_source: street
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /demo/suggest:
+    get:
+      operationId: demoSuggest
+      tags:
+      - Демо
+      summary: 'Демо: подсказки'
+      description: |-
+        Открытый вариант `/suggest`: без ключа, с лимитом по IP. До 8 подсказок; `uid` в подсказках всегда `null`, `scope.uid` не публикуется. Только для ознакомления.
+
+        **Лимит по IP.** `/demo/suggest` и `/demo/suggest/extended` делят одну корзину: вместимость 600 запросов, пополнение 600 в час. Лимит исчерпан — `429` с `Retry-After`.
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Набранная часть адреса, 2–200 символов.
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 200
+        example: алматы абылай х
+      - name: limit
+        in: query
+        required: false
+        description: Сколько подсказок вернуть. В демо — не больше 8.
+        schema:
+          type: integer
+          maximum: 8
+          minimum: 1
+          default: 8
+      - name: scope
+        in: query
+        required: false
+        description: 'Искать только внутри одной административной единицы. Значение — одно из трех: название («алматы», русское
+          или казахское, регистр не важен; без слов «город», «область» и сокращений), код КАТО («750000000», девять цифр)
+          или UID из `scope.uid` прошлого ответа («1»). Тип определяется по самому значению. Если единица в справочнике не
+          одна с таким названием, берется самая значимая (сначала города республиканского значения, затем области, затем остальные);
+          для однозначности передавайте КАТО. Если адреса в единице нет, `results` пуст: отката к поиску по стране не происходит.
+          Неизвестное значение — `422`. Если во вводе назван город вне единицы, ответ все равно берется из единицы, а в ответе
+          `scope_conflict` равен `true`.'
+        schema:
+          type: string
+          maxLength: 200
+      - name: extended
+        in: query
+        required: false
+        description: '`true` (по умолчанию) — если обычных подсказок нет или первая из них не улица и не дом, в список встают
+          улицы и дома по всей стране, а ответ помечается блоком `search`. Пока набирают слово, порядок такой: область или
+          город, название которых набирают (от трех букв; на двух — только Алматы, Астана, Шымкент), затем улицы по стране,
+          затем обычные подсказки — села, районы и прочее. Список не длиннее `limit`, поэтому часть обычных подсказок из него
+          выпадает: при `limit` больше одного хотя бы одна остается. `false` — только обычные подсказки. Вместе со `scope`
+          параметр не действует.'
+        schema:
+          type: boolean
+          default: true
+      security: []
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestResponse'
+              example:
+                query: алматы абылай х
+                suggestions:
+                - kind: street
+                  uid: null
+                  text_ru: Республика Казахстан, город республиканского значения Алматы, проспект Абылай хана
+                  text_kz: Қазақстан республикасы, Алматы республикалық маңызы бар қаласы, Абылай хан даңғылы
+                  point:
+                  - null
+                  - null
+                - kind: street
+                  uid: null
+                  text_ru: Республика Казахстан, город республиканского значения Алматы, микрорайон Мадениет, улица Абылай
+                    хан
+                  text_kz: Қазақстан республикасы, Алматы республикалық маңызы бар қаласы, Мәдениет шағын ауданы, Абылай хан
+                    көшесі
+                  point:
+                  - null
+                  - null
+                - kind: street
+                  uid: null
+                  text_ru: Республика Казахстан, область Алматинская, район Карасайский, город районного значения Каскелен,
+                    улица Абылай Хан
+                  text_kz: Қазақстан республикасы, Алматы облысы, Қарасай ауданы, Қаскелең аудандық маңызы бар қаласы, Абылай
+                    Хан көшесі
+                  point:
+                  - null
+                  - null
+                scope: null
+                search: null
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /demo/parse/extended:
+    get:
+      operationId: demoParseExtended
+      tags:
+      - Демо
+      summary: 'Демо: стандартизовать адрес, улицу без города искать по всей стране'
+      description: 'Открытый вариант `/parse/extended`: без ключа, с лимитом по IP и сокращенным ответом, как у `/demo/parse`.
+        До 3 результатов. Корзина лимита общая с `/demo/parse`: 120 запросов, пополнение 120 в час. Только для ознакомления.'
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Адрес, 2–200 символов. Населенный пункт можно не называть.
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 200
+        example: достык 8
+      - name: top_k
+        in: query
+        required: false
+        description: Сколько кандидатов вернуть; лучший первым. В демо — не больше 3.
+        schema:
+          type: integer
+          maximum: 3
+          minimum: 1
+          default: 3
+      - name: scope
+        in: query
+        required: false
+        description: 'Искать только внутри одной административной единицы. Значение — одно из трех: название («алматы», русское
+          или казахское, регистр не важен; без слов «город», «область» и сокращений), код КАТО («750000000», девять цифр)
+          или UID из `scope.uid` прошлого ответа («1»). Тип определяется по самому значению. Если единица в справочнике не
+          одна с таким названием, берется самая значимая (сначала города республиканского значения, затем области, затем остальные);
+          для однозначности передавайте КАТО. Если адреса в единице нет, `results` пуст: отката к поиску по стране не происходит.
+          Неизвестное значение — `422`. Если во вводе назван город вне единицы, ответ все равно берется из единицы, а в ответе
+          `scope_conflict` равен `true`.'
+        schema:
+          type: string
+          maxLength: 200
+      security: []
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExtendedParseResponse'
+              example:
+                query: достык 8
+                results:
+                - hierarchy:
+                  - type: ats
+                    kind: country
+                    name_kz: Қазақстан
+                    name_ru: Казахстан
+                    type_kz: Республикасы
+                    type_ru: Республика
+                  - type: ats
+                    kind: city
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: ats
+                    kind: region
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: ats
+                    kind: district
+                    name_kz: Есіл
+                    name_ru: Есиль
+                    type_kz: Қала ішіндегі аудан
+                    type_ru: Район в городе
+                    rco: 3000000008698
+                    cato: 711210000
+                  - type: geo
+                    kind: street
+                    name_kz: Достық
+                    name_ru: Достық
+                    type_kz: Көшесі
+                    type_ru: Улица
+                    rco: 4000000030985
+                  - type: building
+                    kind: main
+                    number: '8'
+                    rca: '*****'
+                    type_kz: Үй
+                    type_ru: Дом
+                    postcode: Z05H9M4
+                    oldPostcode: '010017'
+                    year_built: 2022
+                    floors: 21
+                    complex_name: Landmark
+                    flats_count: 416
+                    non_residential_count: 11
+                    land_cadastre_number: '*****'
+                  full_path_rus: Республика Казахстан, город республиканского значения Астана, район Есиль, улица Достық,
+                    дом 8
+                  full_path_kaz: Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Есіл ауданы, Достық көшесі,
+                    8 үй
+                  point:
+                  - 71.4195785522461
+                  - 51.1265754699707
+                  market:
+                    sale_m2: 1000000
+                    rent_m2: 7448
+                    sale_source: house
+                    rent_source: house
+                - hierarchy:
+                  - type: ats
+                    kind: country
+                    name_kz: Қазақстан
+                    name_ru: Казахстан
+                    type_kz: Республикасы
+                    type_ru: Республика
+                  - type: ats
+                    kind: city
+                    name_kz: Шымкент
+                    name_ru: Шымкент
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008664
+                    cato: 790000000
+                  - type: ats
+                    kind: region
+                    name_kz: Шымкент
+                    name_ru: Шымкент
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008664
+                    cato: 790000000
+                  - type: ats
+                    kind: district
+                    name_kz: Еңбекші
+                    name_ru: Енбекшинский
+                    type_kz: Қала ішіндегі аудан
+                    type_ru: Район в городе
+                    rco: 3000000008708
+                    cato: 791510000
+                  - type: geo
+                    kind: area
+                    name_kz: Достық
+                    name_ru: Достык
+                    type_kz: Тұрғын үй алабы
+                    type_ru: Жилой массив
+                    rco: 4000000237201
+                  - type: geo
+                    kind: street
+                    name_kz: Достық
+                    name_ru: Достык
+                    type_kz: Көшесі
+                    type_ru: Улица
+                    rco: 4000000067285
+                  - type: building
+                    kind: main
+                    number: '8'
+                    rca: '*****'
+                    type_kz: Үй
+                    type_ru: Дом
+                    postcode: X06K1M6
+                    oldPostcode: '160000'
+                    flats_count: 3
+                    non_residential_count: 0
+                  full_path_rus: Республика Казахстан, город республиканского значения Шымкент, район Енбекшинский, жилой
+                    массив Достык, улица Достык, дом 8
+                  full_path_kaz: Қазақстан республикасы, Шымкент республикалық маңызы бар қаласы, Еңбекші ауданы, Достық тұрғын
+                    үй алабы, Достық көшесі, 8 үй
+                  point:
+                  - 69.73550415039062
+                  - 42.36028289794922
+                search:
+                  mode: streets
+                  complete: true
+                  dropped: []
+                  hypothesis: H0
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /demo/suggest/extended:
+    get:
+      operationId: demoSuggestExtended
+      tags:
+      - Демо
+      summary: 'Демо: подсказки по всей стране'
+      description: 'Открытый вариант `/suggest/extended`: без ключа, с лимитом по IP; до 8 подсказок, `uid` всегда `null`.
+        Корзина лимита общая с `/demo/suggest`: 600 запросов, пополнение 600 в час. Только для ознакомления.'
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Набранная часть адреса, 2–200 символов. Населенный пункт можно не называть.
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 200
+        example: достык 8
+      - name: limit
+        in: query
+        required: false
+        description: Сколько подсказок вернуть. В демо — не больше 8.
+        schema:
+          type: integer
+          maximum: 8
+          minimum: 1
+          default: 8
+      - name: scope
+        in: query
+        required: false
+        description: 'Искать только внутри одной административной единицы. Значение — одно из трех: название («алматы», русское
+          или казахское, регистр не важен; без слов «город», «область» и сокращений), код КАТО («750000000», девять цифр)
+          или UID из `scope.uid` прошлого ответа («1»). Тип определяется по самому значению. Если единица в справочнике не
+          одна с таким названием, берется самая значимая (сначала города республиканского значения, затем области, затем остальные);
+          для однозначности передавайте КАТО. Если адреса в единице нет, `results` пуст: отката к поиску по стране не происходит.
+          Неизвестное значение — `422`. Если во вводе назван город вне единицы, ответ все равно берется из единицы, а в ответе
+          `scope_conflict` равен `true`.'
+        schema:
+          type: string
+          maxLength: 200
+      security: []
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExtendedSuggestResponse'
+              example:
+                query: достык 8
+                suggestions:
+                - kind: house
+                  uid: null
+                  text_ru: Республика Казахстан, город республиканского значения Астана, улица Достық, дом 8
+                  text_kz: Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Достық көшесі, 8 үй
+                  point:
+                  - 71.4195785522461
+                  - 51.1265754699707
+                - kind: house
+                  uid: null
+                  text_ru: Республика Казахстан, город республиканского значения Шымкент, жилой массив Достык, улица Достык,
+                    дом 8
+                  text_kz: Қазақстан республикасы, Шымкент республикалық маңызы бар қаласы, Достық тұрғын үй алабы, Достық
+                    көшесі, 8 үй
+                  point:
+                  - 69.73550415039062
+                  - 42.36028289794922
+                scope: null
+                search:
+                  mode: streets
+                  complete: true
+                  dropped: []
+                  place: null
+                  hypothesis: H0
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /demo/lookup:
+    get:
+      operationId: demoLookup
+      tags:
+      - Демо
+      summary: 'Демо: адрес по почтовому индексу или РКА'
+      description: 'Открытый вариант `/lookup`: принимает то же (новый индекс, РКА, старый индекс), без ключа, с лимитом по
+        IP и сокращенным ответом, как у `/demo/parse`. Корзина лимита общая с `/demo/parse`: 120 запросов, пополнение 120
+        в час. Только для ознакомления.'
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Новый почтовый индекс (`A00A0A0`), РКА (15 цифр) или старый индекс (4–6 цифр), как у `/lookup`. Вид определяется
+          по самой строке.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: Z05T9X8
+      security: []
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LookupResponse'
+              example:
+                query: Z05T9X8
+                matched_by: postcode
+                house_count: 1
+                results:
+                - hierarchy:
+                  - type: ats
+                    kind: country
+                    name_kz: Қазақстан
+                    name_ru: Казахстан
+                    type_kz: Республикасы
+                    type_ru: Республика
+                  - type: ats
+                    kind: city
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: ats
+                    kind: region
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: ats
+                    kind: district
+                    name_kz: Нұра
+                    name_ru: Нұра
+                    type_kz: Қала ішіндегі аудан
+                    type_ru: Район в городе
+                    rco: 3000000010287
+                    cato: 711510000
+                  - type: geo
+                    kind: street
+                    name_kz: Қабанбай Батыр
+                    name_ru: Қабанбай Батыр
+                    type_kz: Даңғылы
+                    type_ru: Проспект
+                    rco: 4000000237184
+                  - type: building
+                    kind: main
+                    number: 11/5
+                    rca: '*****'
+                    type_kz: Ғимарат
+                    type_ru: Здание
+                    postcode: Z05T9X8
+                    oldPostcode: '010000'
+                    land_cadastre_number: '*****'
+                  full_path_rus: Республика Казахстан, город республиканского значения Астана, район Нұра, проспект Қабанбай
+                    Батыр, здание 11/5
+                  full_path_kaz: Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Нұра ауданы, Қабанбай Батыр
+                    даңғылы, 11/5 ғимарат
+                  point:
+                  - 71.41329956054688
+                  - 51.14006042480469
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+  /demo/nearby:
+    get:
+      operationId: demoNearby
+      tags:
+      - Демо
+      summary: 'Демо: здания рядом с точкой'
+      description: 'Открытый вариант `/nearby`: без ключа, с лимитом по IP и сокращенным ответом; не больше 5 зданий за запрос.
+        Корзина лимита общая с `/demo/parse`: 120 запросов, пополнение 120 в час. Только для ознакомления.'
+      parameters:
+      - name: lat
+        in: query
+        required: true
+        description: Широта точки, градусы. Точки вне Казахстана (вне широт 40–56° и долгот 46–88°) дают пустой `results`.
+        schema:
+          type: number
+          maximum: 90
+          minimum: -90
+        example: 51.14006
+      - name: lon
+        in: query
+        required: true
+        description: Долгота точки, градусы.
+        schema:
+          type: number
+          maximum: 180
+          minimum: -180
+        example: 71.4133
+      - name: limit
+        in: query
+        required: false
+        description: Сколько зданий вернуть, ближние первыми. В демо — не больше 5.
+        schema:
+          type: integer
+          maximum: 5
+          minimum: 1
+          default: 5
+      - name: radius_m
+        in: query
+        required: false
+        description: Радиус поиска, метры. Принимаются значения до 50 000, но фактически поиск идет не дальше 1 000 м.
+        schema:
+          type: number
+          maximum: 50000
+          exclusiveMinimum: 0
+          default: 500.0
+      security: []
+      responses:
+        '200':
+          description: Успешный ответ.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NearbyResponse'
+              example:
+                query:
+                  lat: 51.14006
+                  lon: 71.4133
+                results:
+                - hierarchy:
+                  - type: ats
+                    kind: country
+                    name_kz: Қазақстан
+                    name_ru: Казахстан
+                    type_kz: Республикасы
+                    type_ru: Республика
+                  - type: ats
+                    kind: city
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: ats
+                    kind: region
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: ats
+                    kind: district
+                    name_kz: Нұра
+                    name_ru: Нұра
+                    type_kz: Қала ішіндегі аудан
+                    type_ru: Район в городе
+                    rco: 3000000010287
+                    cato: 711510000
+                  - type: geo
+                    kind: street
+                    name_kz: Қабанбай Батыр
+                    name_ru: Қабанбай Батыр
+                    type_kz: Даңғылы
+                    type_ru: Проспект
+                    rco: 4000000237184
+                  - type: building
+                    kind: main
+                    number: 11/5
+                    rca: '*****'
+                    type_kz: Ғимарат
+                    type_ru: Здание
+                    postcode: Z05T9X8
+                    oldPostcode: '010000'
+                    land_cadastre_number: '*****'
+                  full_path_rus: Республика Казахстан, город республиканского значения Астана, район Нұра, проспект Қабанбай
+                    Батыр, здание 11/5
+                  full_path_kaz: Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Нұра ауданы, Қабанбай Батыр
+                    даңғылы, 11/5 ғимарат
+                  point:
+                  - 71.41329956054688
+                  - 51.14006042480469
+                  distance_m: 0.0
+                  shared_point: 1
+                - hierarchy:
+                  - type: ats
+                    kind: country
+                    name_kz: Қазақстан
+                    name_ru: Казахстан
+                    type_kz: Республикасы
+                    type_ru: Республика
+                  - type: ats
+                    kind: city
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: ats
+                    kind: region
+                    name_kz: Астана
+                    name_ru: Астана
+                    type_kz: Республикалық маңызы бар қаласы
+                    type_ru: Город республиканского значения
+                    rco: 3000000008716
+                    cato: 710000000
+                  - type: ats
+                    kind: district
+                    name_kz: Нұра
+                    name_ru: Нұра
+                    type_kz: Қала ішіндегі аудан
+                    type_ru: Район в городе
+                    rco: 3000000010287
+                    cato: 711510000
+                  - type: geo
+                    kind: street
+                    name_kz: Қабанбай Батыр
+                    name_ru: Қабанбай Батыр
+                    type_kz: Даңғылы
+                    type_ru: Проспект
+                    rco: 4000000237184
+                  - type: building
+                    kind: main
+                    number: 11/4
+                    rca: '*****'
+                    type_kz: Ғимарат
+                    type_ru: Здание
+                    postcode: Z05P4F8
+                    oldPostcode: '010017'
+                    land_cadastre_number: '*****'
+                  full_path_rus: Республика Казахстан, город республиканского значения Астана, район Нұра, проспект Қабанбай
+                    Батыр, здание 11/4
+                  full_path_kaz: Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Нұра ауданы, Қабанбай Батыр
+                    даңғылы, 11/4 ғимарат
+                  point:
+                  - 71.41278076171875
+                  - 51.14058303833008
+                  distance_m: 68.5
+                  shared_point: 1
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+      description: 'Персональный ключ, 48 символов: цифры и строчные латинские буквы a–f. Ровно один заголовок; в параметрах
+        URL ключ не принимается. Выдается в кабинете на https://qaida.io после регистрации.'
+  responses:
+    Unauthorized:
+      description: Нет ключа, неверный формат ключа или ключ отозван. Проверьте заголовок `X-Api-Key`.
+      content:
+        application/json:
+          schema: &id001
+            $ref: '#/components/schemas/Error'
+          example:
+            detail: Missing or invalid API key
+    BatchForbidden:
+      description: У аккаунта нет права на пакетную обработку. Право включается по запросу на qaida@tenzor-ai.com.
+      content:
+        application/json:
+          schema: *id001
+          example:
+            detail: Batch access is not enabled for this account
+    NotFound:
+      description: Кода нет в реестре или здание с этим кодом не привязано к улице. Повторять запрос не нужно.
+      content:
+        application/json:
+          schema: *id001
+          examples:
+            notFound:
+              summary: Код не найден
+              value:
+                detail: код не найден в реестре
+            noStreet:
+              summary: Здание не привязано к улице
+              value:
+                detail: код есть в реестре, но дом не привязан к улице
+    Invalid:
+      description: Параметр вне допустимого диапазона, не передан обязательный, не распознан `scope` или значение `include`/`exclude`,
+        строка `/lookup` не похожа на код, в `/parse/batch` больше 100 адресов. Для ошибок в параметрах `detail` — список,
+        в остальных случаях — строка.
+      content:
+        application/json:
+          schema: *id001
+          examples:
+            param:
+              summary: top_k=50
+              value:
+                detail:
+                - type: less_than_equal
+                  loc:
+                  - query
+                  - top_k
+                  msg: Input should be less than or equal to 10
+            scope:
+              summary: Неизвестный scope
+              value:
+                detail: неизвестная область поиска
+            level:
+              summary: scope не того уровня (/parse/city)
+              value:
+                detail: «Алматинская» — это область; ручка принимает город республиканского, областного или районного значения
+                  (91 единица)
+    TooManyRequests:
+      description: Исчерпан лимит запросов. Подождите `Retry-After` секунд и повторите.
+      headers:
+        Retry-After:
+          description: Через сколько секунд можно повторить запрос.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema: *id001
+          example:
+            detail: Rate limit exceeded
+    Overloaded:
+      description: 'Сервер перегружен или проверка ключа временно недоступна. Повторите через `Retry-After` секунд (1): сервис
+        не держит запрос в очереди.'
+      headers:
+        Retry-After:
+          description: Через сколько секунд можно повторить запрос.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema: *id001
+          examples:
+            busy:
+              summary: Перегрузка
+              value:
+                detail: Server busy, retry shortly
+            auth:
+              summary: Проверка ключа недоступна
+              value:
+                detail: Authentication temporarily unavailable
+  schemas:
+    ParseResponse:
+      description: 'Ответ разбора: кандидаты, лучший первым.'
+      type: object
+      required:
+      - query
+      - results
+      properties:
+        query:
+          type: string
+          description: Строка запроса без изменений.
+        results:
+          items:
+            $ref: '#/components/schemas/ParseResult'
+          type: array
+          description: Кандидаты, лучший первым; пустой список, если адрес не найден.
+        scope:
+          anyOf:
+          - $ref: '#/components/schemas/ScopeInfo'
+          - type: 'null'
+          description: Как сервис понял параметр `scope`; `null`, если он не передан.
+        scope_conflict:
+          type:
+          - boolean
+          - 'null'
+          description: '`true`, если в строке назван город вне `scope`; `null` без параметра. Ответ в этом случае берется
+            из `scope`: ошибка в исходных данных не должна остаться незамеченной.'
+        search:
+          anyOf:
+          - $ref: '#/components/schemas/HybridSearch'
+          - type: 'null'
+          description: Как в ответе участвовал поиск по стране; `null`, если ответ обычного разбора.
+    ExtendedParseResponse:
+      description: 'Ответ `/parse/extended`: как у `/parse`, но блок `search` есть всегда.'
+      type: object
+      required:
+      - query
+      - results
+      - search
+      properties:
+        query:
+          type: string
+          description: Строка запроса без изменений.
+        results:
+          items:
+            $ref: '#/components/schemas/ParseResult'
+          type: array
+          description: Кандидаты, лучший первым; пустой список, если адрес не найден.
+        scope:
+          anyOf:
+          - $ref: '#/components/schemas/ScopeInfo'
+          - type: 'null'
+          description: Как сервис понял параметр `scope`; `null`, если он не передан.
+        scope_conflict:
+          type:
+          - boolean
+          - 'null'
+          description: '`true`, если в строке назван город вне `scope`; `null` без параметра. Ответ в этом случае берется
+            из `scope`: ошибка в исходных данных не должна остаться незамеченной.'
+        search:
+          $ref: '#/components/schemas/ExtendedSearch'
+          description: Как прочитана строка.
+    ParseResult:
+      description: Один кандидат адреса. Одинаков в `/parse`, `/parse/extended`, уровневых ручках, `/parse/batch` и `/lookup`;
+        у `/nearby` есть еще `distance_m` и `shared_point`.
+      type: object
+      required:
+      - point
+      properties:
+        hierarchy:
+          type: array
+          items:
+            oneOf:
+            - $ref: '#/components/schemas/AtsNode'
+            - $ref: '#/components/schemas/GeoNode'
+            - $ref: '#/components/schemas/BuildingNode'
+            - $ref: '#/components/schemas/ApartmentNode'
+            discriminator:
+              propertyName: type
+              mapping:
+                ats: '#/components/schemas/AtsNode'
+                geo: '#/components/schemas/GeoNode'
+                building: '#/components/schemas/BuildingNode'
+                apartment: '#/components/schemas/ApartmentNode'
+          description: 'Узлы адреса от страны к зданию. Глубина зависит от места: у села в области есть район и сельский округ,
+            у улицы в Алматы — нет, поэтому нужный уровень ищите по полю `kind`, а не по позиции. Убирается параметром `exclude=hierarchy`.'
+        full_path_rus:
+          type: string
+          description: Полный адрес одной строкой на русском.
+        full_path_kaz:
+          type: string
+          description: Полный адрес одной строкой на казахском.
+        point:
+          $ref: '#/components/schemas/Point'
+          description: Координата здания `[lon, lat]` или `[null, null]`.
+        match:
+          anyOf:
+          - $ref: '#/components/schemas/Match'
+          - type: 'null'
+          description: Оценка совпадения; `null` у `/lookup` и `/nearby`, в `/demo/*` отсутствует.
+        market:
+          anyOf:
+          - $ref: '#/components/schemas/Market'
+          - $ref: '#/components/schemas/Masked'
+          description: Цены продажи и аренды за м², только при `include=prices`.
+    BatchParseRequest:
+      description: Тело запроса `/parse/batch`.
+      type: object
+      required:
+      - addresses
+      properties:
+        addresses:
+          items:
+            type: string
+            maxLength: 200
+            minLength: 1
+          type: array
+          maxItems: 100
+          minItems: 1
+          description: От 1 до 100 адресов, каждый 1–200 символов.
+        top_k:
+          type: integer
+          maximum: 10
+          minimum: 1
+          default: 1
+          description: Кандидатов на адрес, 1–10. По умолчанию один, а не три, как у `/parse`.
+        scope:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+          description: Одна административная единица для всех адресов пачки, как у `/parse`.
+        include:
+          type: array
+          items:
+            type: string
+            enum:
+            - region_polygon
+            - city_polygon
+            - building_polygon
+            - prices
+            - building_info
+            - apartment
+          uniqueItems: true
+          default: []
+          description: 'Дополнительные данные для всей пачки, списком строк: `prices`, `building_info`, `apartment`; значения
+            `region_polygon`, `city_polygon` и `building_polygon` принимаются, но пока добавляют только `null`. Запрошенное
+            поле приходит всегда; если данных нет, его значение `null`. Неизвестное значение — `422`.'
+        exclude:
+          type: array
+          items:
+            type: string
+            enum:
+            - hierarchy
+            - full_path_rus
+            - full_path_kaz
+            - cato
+            - rco
+            - rca
+            - postcode
+            - oldPostcode
+            - cadastre_number
+            - land_cadastre_number
+            - match
+          uniqueItems: true
+          default: []
+          description: Ненужные поля для всей пачки, списком строк. Убранное поле отсутствует в ответе целиком. Неизвестное
+            значение — `422`.
+        units:
+          type: boolean
+          default: true
+          description: '`true` (по умолчанию) — квартира или офис из строки сверяются с Адресным регистром. `false` — без
+            сверки; явно указанный номер помещения остается в `match.requested_unit`.'
+    BatchParseResponse:
+      description: 'Ответ `/parse/batch`: по элементу на адрес, в том же порядке.'
+      type: object
+      required:
+      - count
+      - items
+      properties:
+        count:
+          type: integer
+          description: Число адресов.
+        items:
+          items:
+            $ref: '#/components/schemas/BatchParseItem'
+          type: array
+          description: Элементы по числу адресов, в порядке запроса.
+        scope:
+          anyOf:
+          - $ref: '#/components/schemas/ScopeInfo'
+          - type: 'null'
+          description: Как сервис понял `scope`, общий для пачки.
+    BatchParseItem:
+      description: Ответ по одному адресу пачки.
+      type: object
+      required:
+      - address
+      - results
+      properties:
+        address:
+          type: string
+          description: Адрес из запроса.
+        results:
+          items:
+            $ref: '#/components/schemas/ParseResult'
+          type: array
+          description: Кандидаты для этого адреса; пустой список, если адрес не разобрался.
+        scope_conflict:
+          type:
+          - boolean
+          - 'null'
+          description: Признак `scope_conflict` для этого адреса.
+    SuggestResponse:
+      description: Ответ подсказок.
+      type: object
+      required:
+      - query
+      - suggestions
+      properties:
+        query:
+          type: string
+          description: Строка запроса без изменений.
+        suggestions:
+          items:
+            $ref: '#/components/schemas/Suggestion'
+          type: array
+          description: Подсказки; пустой список, если подсказать нечего.
+        scope:
+          anyOf:
+          - $ref: '#/components/schemas/ScopeInfo'
+          - type: 'null'
+          description: Как сервис понял параметр `scope`; `null`, если он не передан.
+        search:
+          anyOf:
+          - $ref: '#/components/schemas/HybridSearch'
+          - type: 'null'
+          description: Участие поиска по стране; `null`, если подсказки обычные.
+    ExtendedSuggestResponse:
+      description: 'Ответ `/suggest/extended` и `/suggest/compact/extended`: как у `/suggest`, но блок `search` есть всегда.'
+      type: object
+      required:
+      - query
+      - suggestions
+      - search
+      properties:
+        query:
+          type: string
+          description: Строка запроса без изменений.
+        suggestions:
+          items:
+            $ref: '#/components/schemas/Suggestion'
+          type: array
+          description: Подсказки; пустой список, если подсказать нечего.
+        scope:
+          anyOf:
+          - $ref: '#/components/schemas/ScopeInfo'
+          - type: 'null'
+          description: Как сервис понял параметр `scope`; `null`, если он не передан.
+        search:
+          $ref: '#/components/schemas/ExtendedSearch'
+          description: Как прочитан ввод.
+    Suggestion:
+      description: 'Одна подсказка. Кодов реестра, индексов и иерархии в подсказках нет: выбранный вариант разбирайте через
+        `/parse`.'
+      type: object
+      required:
+      - kind
+      - uid
+      - text_ru
+      - text_kz
+      - point
+      properties:
+        kind:
+          type: string
+          enum:
+          - region
+          - city
+          - district
+          - area
+          - locality
+          - street
+          - house
+          - address
+          - apartment
+          description: 'Что подсказано: `region` — область или город республиканского значения; `city` — город; `district`
+            — район области или район в городе; `area` — сельский округ, микрорайон, жилой массив и другие территории; `locality`
+            — село или поселок; `street` — улица, проспект, переулок; `house` — дом или здание; `address` — ввод уже разобран
+            до конкретного адреса; `apartment` — квартира дома, только при `units=true`.'
+        uid:
+          type:
+          - integer
+          - 'null'
+          description: Внутренний идентификатор объекта; у `kind = "address"` — `null`; в демо всегда `null`.
+        text_ru:
+          type: string
+          description: Полная строка адреса на русском.
+        text_kz:
+          type: string
+          description: Полная строка адреса на казахском.
+        point:
+          $ref: '#/components/schemas/Point'
+          description: Координата дома `[lon, lat]`. У улиц и населенных пунктов обычно `[null, null]`.
+    LookupResponse:
+      description: Ответ `/lookup`.
+      type: object
+      required:
+      - query
+      - matched_by
+      - house_count
+      - results
+      properties:
+        query:
+          type: string
+          description: Строка запроса.
+        matched_by:
+          type: string
+          enum:
+          - postcode
+          - rca
+          - old_postcode
+          description: 'Каким кодом найдено: `postcode` — новый индекс, `rca` — РКА, `old_postcode` — старый индекс.'
+        house_count:
+          type: integer
+          description: 'Сколько зданий в реестре несут этот код. У нового индекса и РКА это 1, у старого индекса — тысячи:
+            он идентифицирует населенный пункт, а не здание.'
+        results:
+          items:
+            $ref: '#/components/schemas/ParseResult'
+          type: array
+          description: Объекты результата; `match` в них `null`.
+    NearbyResponse:
+      description: 'Ответ `/nearby`: точка запроса и здания рядом, ближние первыми.'
+      type: object
+      required:
+      - query
+      - results
+      properties:
+        query:
+          $ref: '#/components/schemas/NearbyQuery'
+          description: Точка запроса.
+        results:
+          items:
+            $ref: '#/components/schemas/NearbyResult'
+          type: array
+          description: Здания рядом с точкой, ближние первыми.
+    NearbyResult:
+      description: 'Результат `/nearby`: объект результата плюс расстояние до точки запроса.'
+      allOf:
+      - $ref: '#/components/schemas/ParseResult'
+      - type: object
+        required:
+        - distance_m
+        - shared_point
+        properties:
+          distance_m:
+            type: number
+            description: Расстояние от точки запроса, метры, с точностью до 0,1.
+          shared_point:
+            type: integer
+            description: Сколько зданий записано в реестре ровно в этой же точке. 1 — ответ про это здание; сотня — реестр
+              знает лишь квартал.
+    NearbyQuery:
+      description: Точка запроса.
+      type: object
+      required:
+      - lat
+      - lon
+      properties:
+        lat:
+          type: number
+          description: Широта.
+        lon:
+          type: number
+          description: Долгота.
+    ScopeInfo:
+      description: Как сервис понял параметр `scope`. Для названий-тезок (18 сел «Достык») это единственный способ увидеть,
+        что взята не та единица, и перейти на код КАТО.
+      type: object
+      required:
+      - kato
+      - name_ru
+      - name_kz
+      - matched_by
+      properties:
+        uid:
+          type:
+          - integer
+          - 'null'
+          description: Внутренний идентификатор единицы. В демо не публикуется.
+        kato:
+          type:
+          - integer
+          - 'null'
+          description: Код КАТО единицы.
+        name_ru:
+          type: string
+          description: Название на русском.
+        name_kz:
+          type: string
+          description: Название на казахском.
+        type_ru:
+          type:
+          - string
+          - 'null'
+          description: 'Тип единицы: «Область», «Город республиканского значения», «Село» и так далее.'
+        type_kz:
+          type:
+          - string
+          - 'null'
+          description: Тип единицы на казахском.
+        matched_by:
+          type: string
+          enum:
+          - name
+          - kato
+          - uid
+          description: 'Как распознано значение: по названию, по коду КАТО или по UID.'
+    HybridSearch:
+      description: 'Как в ответе `/parse` или `/suggest` участвовал поиск по стране. `null` в поле `search` — ответ обычный.
+        Если `role` равен `filled` или `replaced` при `mode = "streets"`, города в строке не было: его выбрал сервис, и ответ
+        всегда приходит с `match.type = "partial"`. В `/parse/region`, `/parse/city`, `/suggest/region`, `/suggest/city` и
+        `/parse/batch` блок всегда `null`.'
+      type: object
+      required:
+      - mode
+      - role
+      properties:
+        mode:
+          type: string
+          enum:
+          - streets
+          - scope
+          - unit
+          - units
+          description: '`streets` — улица искалась по всей стране, город в ответе выбрал сервис; `scope` — ответ лежит внутри
+            единицы, названной в строке; `unit` — ответ сама названная единица; `units` — подсказки единиц. Значения `context`
+            здесь не бывает.'
+        complete:
+          type: boolean
+          default: true
+          description: '`false` — часть кандидатов не проверена из-за лимита, выдача может быть неполной.'
+        dropped:
+          items:
+            type: string
+          type: array
+          description: Слова строки, не вошедшие в имя улицы ответа.
+        place:
+          type:
+          - string
+          - 'null'
+          description: Город, район или область, названные в строке.
+        hypothesis:
+          type:
+          - string
+          - 'null'
+          description: Победившее прочтение, как у `/parse/extended`. При `role = "reordered"` — `null`.
+        role:
+          type: string
+          enum:
+          - filled
+          - replaced
+          - appended
+          - reordered
+          - merged
+          description: 'Что сделано с ответом. `filled` — обычный ответ был пуст, отвечает поиск по стране. `replaced` — неподтвержденный
+            ответ заменен ответом поиска по стране, прежний лежит в `superseded`. `appended` — обычный ответ остался первым,
+            кандидаты по стране идут следом (только при `top_k` от двух). `reordered` — населенный пункт стоял после номера
+            дома, ответ обычного разбора той же строки с пунктом в начале, поиск по стране не участвовал. `merged` — только
+            в подсказках: единицы и улицы по стране слиты в один список.'
+        superseded:
+          additionalProperties: true
+          type:
+          - object
+          - 'null'
+          description: 'Замененный ответ обычного разбора: `level`, `type`, `full_path_rus`, `full_path_kaz`. Только при `role
+            = "replaced"`.'
+        engine_type:
+          type:
+          - string
+          - 'null'
+          enum:
+          - exact
+          - alias
+          - corrected
+          - ambiguous
+          - partial
+          - null
+          description: Тип первого ответа у поиска по стране, когда в `match.type` он понижен до `partial`; иначе `null`.
+    ExtendedSearch:
+      description: Как поиск по стране прочитал ввод. Блок есть в каждом ответе ручек `/extended`.
+      type: object
+      required:
+      - mode
+      properties:
+        mode:
+          type: string
+          enum:
+          - streets
+          - scope
+          - unit
+          - units
+          - context
+          description: '`streets` — улица искалась по всей стране; `scope` — внутри единицы, названной в строке; `unit` —
+            улицы с такими словами в единице нет, ответ — сама единица; `units` — подсказки единиц; `context` — задан параметр
+            `scope`, ответ обычного разбора.'
+        complete:
+          type: boolean
+          default: true
+          description: '`false` — часть кандидатов не проверена из-за лимита, выдача может быть неполной.'
+        dropped:
+          items:
+            type: string
+          type: array
+          description: 'Слова строки, не вошедшие в имя улицы ответа: их нет ни в одном имени или они отброшены при ослаблении.'
+        place:
+          type:
+          - string
+          - 'null'
+          description: Город, район или область, названные в строке.
+        hypothesis:
+          type:
+          - string
+          - 'null'
+          description: 'Победившее прочтение: `H0` — улица по стране, `H1` — без одного слова, `S0`…`S2` — в названной единице,
+            `U` — сама единица.'
+    Point:
+      description: 'Координата `[lon, lat]`: долгота первой, как в GeoJSON, а не «широта, долгота». Точность около метра.
+        Если координаты нет, приходит `[null, null]`.'
+      type: array
+      items:
+        type:
+        - number
+        - 'null'
+      minItems: 2
+      maxItems: 2
+      examples:
+      - - 71.4133
+        - 51.14006
+    Masked:
+      description: 'Поле закрыто по дополнительному доступу (п. 3.6 Условий использования API): ключ поля остается, а значение
+        — строка `"*****"`, в том числе вместо `null`.'
+      type: string
+      const: '*****'
+    Correction:
+      description: Одно исправление ввода.
+      type: object
+      required:
+      - original
+      - replacement
+      properties:
+        original:
+          type: string
+          description: Что было во вводе.
+        replacement:
+          type: string
+          description: На что исправлено.
+        kind:
+          type: string
+          description: Что исправлено. Нет поля — исправленная опечатка; `house` — номер дома заменен записью реестра («102»
+            → «102/41», «7 2» → «7/2»); `name` — прежнее имя города («актюбинск» → «актобе»). Клиент должен принимать и другие
+            значения.
+    Match:
+      description: Насколько ответ соответствует вводу; по нему решают, принимать ли адрес автоматически. Адрес подтвержден
+        до здания, если `level` равен `"house"`, а `type` не равен `"partial"`. В `/demo/*`, `/lookup` и `/nearby` блока нет
+        (`null` или отсутствует).
+      type: object
+      required:
+      - level
+      - type
+      - ambiguous
+      - unmatched
+      - corrections
+      properties:
+        level:
+          type: string
+          description: 'До какого уровня найден адрес: `house` или `kind` последнего узла — `street`, `area`, `locality`,
+            `city` и так далее.'
+        type:
+          type: string
+          enum:
+          - exact
+          - alias
+          - corrected
+          - ambiguous
+          - partial
+          description: 'Качество совпадения: `exact`, `alias`, `corrected`, `ambiguous`, `partial`.'
+        ambiguous:
+          type: boolean
+          description: Одинаково хорошо подходят несколько объектов.
+        unmatched:
+          type: array
+          items:
+            type: string
+          description: 'Что из ввода не нашлось. Слова приходят как есть, компоненты номера — с префиксом: `house:93`, `corpus:2`,
+            `structure:1`.'
+        corrections:
+          type: array
+          items:
+            $ref: '#/components/schemas/Correction'
+          description: Исправления.
+        requested_unit:
+          type: string
+          description: Номер квартиры или офиса из ввода. Поле есть только тогда, когда номер был в строке.
+        locality_relation:
+          type: string
+          enum:
+          - same
+          - descendant
+          - none
+          description: 'Только у результатов поиска по стране, когда в строке есть название места: `same` — кандидат в нем,
+            `descendant` — в его части, `none` — вне его.'
+    AtsNode:
+      description: 'Узел иерархии: административная единица.'
+      type: object
+      required:
+      - type
+      - kind
+      - name_ru
+      - name_kz
+      - type_ru
+      - type_kz
+      properties:
+        type:
+          type: string
+          const: ats
+          description: Всегда `ats`.
+        kind:
+          type: string
+          enum:
+          - country
+          - region
+          - district
+          - city
+          - area
+          - locality
+          description: 'Уровень: `country`, `region`, `district`, `city`, `area` (сельский округ), `locality` (село, поселок).
+            У городов республиканского значения — Алматы, Астаны и Шымкента — один и тот же узел приходит дважды: с `kind:
+            "city"` и `kind: "region"`.'
+        name_ru:
+          type: string
+          description: Название на русском. Приходит таким, как в реестре; регистр букв бывает разным.
+        name_kz:
+          type: string
+          description: Название на казахском.
+        type_ru:
+          type: string
+          description: 'Тип единицы: «Область», «Район», «Село» и так далее.'
+        type_kz:
+          type: string
+          description: Тип единицы на казахском.
+        rco:
+          type:
+          - integer
+          - 'null'
+          description: РКО единицы; у страны `null`.
+        cato:
+          type:
+          - integer
+          - 'null'
+          description: Код КАТО единицы; у страны `null`.
+        geometry:
+          type:
+          - object
+          - 'null'
+          description: Граница в GeoJSON (`Polygon` или `MultiPolygon`), только при `include=region_polygon` или `city_polygon`;
+            пока `null`.
+    GeoNode:
+      description: 'Узел иерархии: улица или территория.'
+      type: object
+      required:
+      - type
+      - kind
+      - name_ru
+      - name_kz
+      - type_ru
+      - type_kz
+      properties:
+        type:
+          type: string
+          const: geo
+          description: Всегда `geo`.
+        kind:
+          type: string
+          enum:
+          - street
+          - area
+          description: '`street` — улица, проспект, переулок; `area` — микрорайон, жилой массив, садоводческое товарищество.'
+        name_ru:
+          type: string
+          description: Название на русском. В русском поле местами стоит казахское написание.
+        name_kz:
+          type: string
+          description: Название на казахском.
+        type_ru:
+          type: string
+          description: 'Тип: «Улица», «Проспект», «Микрорайон» и так далее.'
+        type_kz:
+          type: string
+          description: Тип на казахском.
+        rco:
+          type:
+          - integer
+          - 'null'
+          description: РКО улицы или территории.
+        cato:
+          type: 'null'
+          description: 'Всегда `null`: КАТО есть только у административных единиц.'
+    BuildingNode:
+      description: 'Узел иерархии: здание. Если адрес найден не до здания, узла нет, а с ним нет контура, года постройки,
+        этажности, жилого комплекса и числа помещений. Поля `cadastre_number`, `land_cadastre_number`, `floors`, `flats_count`
+        и `non_residential_count` закрыты по дополнительному доступу: без него вместо значения приходит `"*****"`. В `/demo/*`
+        `floors`, `flats_count` и `non_residential_count` открыты.'
+      type: object
+      required:
+      - type
+      - kind
+      - number
+      - type_ru
+      - type_kz
+      properties:
+        type:
+          type: string
+          const: building
+          description: Всегда `building`.
+        kind:
+          type: string
+          enum:
+          - main
+          - corpus
+          - block
+          description: 'Вид записи в реестре: `main`, `corpus` или `block`.'
+        number:
+          type: string
+          description: 'Номер как в реестре: «77», «89Б», «11/5».'
+        type_ru:
+          type: string
+          description: 'Как здание названо в полном адресе: «Дом», «Здание» и так далее.'
+        type_kz:
+          type: string
+          description: То же на казахском.
+        rca:
+          anyOf:
+          - type: integer
+          - $ref: '#/components/schemas/Masked'
+          description: РКА здания. В `/demo/*` приходит строкой `"*****"`.
+        cadastre_number:
+          anyOf:
+          - type:
+            - string
+            - 'null'
+          - $ref: '#/components/schemas/Masked'
+          description: Кадастровый номер здания; у многих зданий `null`. Поле по дополнительному доступу.
+        land_cadastre_number:
+          anyOf:
+          - type:
+            - string
+            - 'null'
+          - $ref: '#/components/schemas/Masked'
+          description: Кадастровый номер земельного участка, на котором стоит здание; `null`, если номер неизвестен. Поле
+            по дополнительному доступу.
+        postcode:
+          type:
+          - string
+          - 'null'
+          description: Новый почтовый индекс.
+        oldPostcode:
+          type:
+          - string
+          - 'null'
+          description: 'Старый индекс: строка из 6 цифр.'
+        geometry:
+          type:
+          - object
+          - 'null'
+          description: Контур здания в GeoJSON, только при `include=building_polygon`; пока `null`.
+        year_built:
+          type:
+          - integer
+          - 'null'
+          description: Год постройки, только при `include=building_info`.
+        floors:
+          anyOf:
+          - type:
+            - integer
+            - 'null'
+          - $ref: '#/components/schemas/Masked'
+          description: Этажность, только при `include=building_info`. Поле по дополнительному доступу.
+        complex_name:
+          type:
+          - string
+          - 'null'
+          description: Название жилого комплекса, если здание в него входит; только при `include=building_info`.
+        flats_count:
+          anyOf:
+          - type:
+            - integer
+            - 'null'
+          - $ref: '#/components/schemas/Masked'
+          description: Число квартир и комнат в здании по Адресному регистру, только при `include=building_info`. Поле по
+            дополнительному доступу.
+        non_residential_count:
+          anyOf:
+          - type:
+            - integer
+            - 'null'
+          - $ref: '#/components/schemas/Masked'
+          description: Число нежилых помещений, офисов и встроенных помещений в здании по Адресному регистру, только при `include=building_info`.
+            `null` в обоих счетчиках — регистр не знает ни одного помещения здания; число в одном и `0` в другом — помещения
+            есть, но одного вида. Поле по дополнительному доступу.
+    ApartmentNode:
+      description: 'Узел иерархии: квартира, офис или другое помещение из строки. Приходит последним, только при `include=apartment`
+        и только если помещение найдено в реестре.'
+      type: object
+      required:
+      - type
+      - kind
+      - number
+      - type_ru
+      - type_kz
+      properties:
+        type:
+          type: string
+          const: apartment
+          description: Всегда `apartment`.
+        kind:
+          type: string
+          enum:
+          - flat
+          - room
+          - non_residential
+          - office
+          - built_in
+          description: 'Вид помещения: `flat`, `room`, `non_residential`, `office`, `built_in`.'
+        number:
+          type: string
+          description: Номер помещения как в реестре.
+        rca:
+          anyOf:
+          - type: integer
+          - $ref: '#/components/schemas/Masked'
+          description: РКА помещения. Поле по дополнительному доступу.
+        type_ru:
+          type: string
+          description: Название вида на русском («Квартира»).
+        type_kz:
+          type: string
+          description: Название вида на казахском.
+    Market:
+      description: 'Рыночные цены жилья за м²: продажа и долгосрочная аренда квартир. Только при `include=prices`. Цена считается
+        по объявлениям, привязанным к зданиям реестра: если у здания объявлений нет, цена берется по его жилому комплексу,
+        а если нет и его — по улице. Это медиана цен, запрошенных продавцами и арендодателями, а не цен сделок. Поле по дополнительному
+        доступу: без него вместо объекта приходит `"*****"`. В `/demo/*` объект открыт.'
+      type: object
+      properties:
+        sale_m2:
+          type:
+          - integer
+          - 'null'
+          description: 'Продажа: медиана, тенге за м² общей площади.'
+        rent_m2:
+          type:
+          - integer
+          - 'null'
+          description: 'Аренда: медиана, тенге за м² в месяц.'
+        sale_source:
+          type:
+          - string
+          - 'null'
+          description: 'Уровень, с которого взята цена продажи: `house`, `complex`, `street`; `null`, если цены нет.'
+        rent_source:
+          type:
+          - string
+          - 'null'
+          description: 'Уровень, с которого взята цена аренды: `house`, `complex`, `street`; `null`, если цены нет.'
+    ValidationErrorItem:
+      description: Ошибка в одном параметре запроса.
+      type: object
+      required:
+      - type
+      - loc
+      - msg
+      properties:
+        type:
+          type: string
+          description: Вид ошибки, например `less_than_equal`.
+        loc:
+          type: array
+          items:
+            type:
+            - string
+            - integer
+          description: 'Где ошибка: `["query", "top_k"]` или `["body", "addresses"]`.'
+        msg:
+          type: string
+          description: Причина.
+    Error:
+      description: Тело ошибки.
+      type: object
+      required:
+      - detail
+      properties:
+        detail:
+          oneOf:
+          - type: string
+          - type: array
+            items:
+              $ref: '#/components/schemas/ValidationErrorItem'
+          description: 'Причина ошибки: строка либо, для ошибок в параметрах запроса, список с полем (`loc`) и причиной (`msg`).'

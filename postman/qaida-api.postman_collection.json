@@ -1,0 +1,816 @@
+{
+  "info": {
+    "name": "Qaida API — адреса Казахстана",
+    "description": "Разбор адреса, подсказки, поиск по коду и по координате. Описание API: openapi/qaida-public-v1.yaml. Ключ — в переменной `apiKey` окружения; запросы папки «Демо» ключа не требуют. Необязательные параметры — в описании каждого запроса.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "X-Api-Key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.qaida.io"
+    }
+  ],
+  "item": [
+    {
+      "name": "Разбор адреса",
+      "description": "Стандартизация адреса: иерархия, коды реестра, индексы, координата и оценка совпадения.",
+      "item": [
+        {
+          "name": "GET /parse",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/parse?q=астана кабанбай батыра 11/5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "parse"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "астана кабанбай батыра 11/5",
+                  "description": "Адрес в свободной форме, 1–200 символов."
+                }
+              ]
+            },
+            "description": "Стандартизовать один адрес.\n\nПолная стандартизация одного адреса: иерархия, коды реестра, индексы и координата. Возвращает до `top_k` кандидатов, лучший первым. Если город в строке не назван, а обычный разбор не дал подтвержденного адреса, улица по умолчанию ищется по всей стране (параметр `extended`); как прочитана строка, показывает блок `search`.\n\n**Как читать `match`.** Адрес подтвержден до здания, если `match.level` равен `\"house\"`, а `match.type` не равен `\"partial\"`. `match.type`: `exact` — все совпало с реестром; `alias` — улица найдена по другому написанию или по дублю записи; `corrected` — в вводе что-то исправлено (см. `match.corrections`); `ambiguous` — несколько объектов подходят одинаково, первый — лучший по ранжированию; `partial` — часть ввода не нашлась или не прочитана, неподтвержденное лежит в `match.unmatched`. Если подходит несколько значений, `type` показывает самое строгое в порядке `partial` → `ambiguous` → `corrected` → `alias` → `exact`.\n\n**Если адрес найден не полностью.** Нет такого номера дома: результат уровня улицы с `match.type = \"partial\"`, а ненайденный номер — в `unmatched` (`house:93`); ближайший номер сервис не подставляет. Номер в реестре записан иначе («102» → «102/41», «12/6» → «12 корпус 6»): сервис подставляет запись реестра, `match.type = \"corrected\"`, а в `corrections` — пара с `kind: \"house\"`. Для дроби «N/M», которой нет в реестре, при M от 10 (так часто пишут дом и квартиру) ответом будет дом N с `match.type = \"partial\"`, а «/M» останется в `match.unmatched`.\n"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /parse/region",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/parse/region?q=каргалы алатау 77&scope=алматинская",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "parse",
+                "region"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "каргалы алатау 77",
+                  "description": "Адрес, 1–200 символов."
+                },
+                {
+                  "key": "scope",
+                  "value": "алматинская",
+                  "description": "Область или город республиканского значения: название, код КАТО или UID."
+                }
+              ]
+            },
+            "description": "Стандартизовать адрес внутри области.\n\nТо же, что `/parse`, но `scope` обязателен и разрешается только среди областей и городов республиканского значения (20 единиц верхнего уровня). Нужна там, где область лежит в вашей базе отдельной колонкой: имя само по себе двусмысленно — «Алматы» это и город, и по-казахски Алматинская область. Параметра `extended` нет: поиск по стране не включается, `search` в ответе всегда `null`. Тип единицы, которую взял сервис, виден в `scope.type_ru`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /parse/city",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/parse/city?q=достык 89б&scope=алматы",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "parse",
+                "city"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "достык 89б",
+                  "description": "Адрес, 1–200 символов."
+                },
+                {
+                  "key": "scope",
+                  "value": "алматы",
+                  "description": "Город республиканского, областного или районного значения: название, код КАТО или UID."
+                }
+              ]
+            },
+            "description": "Стандартизовать адрес внутри города.\n\nТо же, что `/parse`, но `scope` обязателен и разрешается только среди 91 города республиканского, областного и районного значения. Нужна там, где город лежит в вашей базе отдельной колонкой: «Абай» — и область, и город в Карагандинской области. Параметра `extended` нет: поиск по стране не включается, `search` в ответе всегда `null`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /parse/extended",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/parse/extended?q=достык 8",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "parse",
+                "extended"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "достык 8",
+                  "description": "Адрес, 1–200 символов."
+                }
+              ]
+            },
+            "description": "Стандартизовать адрес, улицу без города искать по всей стране.\n\nРазбор, в котором улица без населенного пункта всегда ищется по всей стране: «достык 8» дает дома 8 на улицах Достык разных городов, с полной иерархией у каждого. Это не то же самое, что параметр `extended` у `/parse`: там поиск по стране идет, только если обычный разбор не дал подтвержденного адреса, а здесь строку всегда читает поиск по стране, и тип ответа не понижается: дом может прийти с `match.type` `exact` или `ambiguous`. Если город, район или область названы в строке, поиск идет только внутри них («алматы жандосова 2» → Алматы). Параметр `scope` главнее строки; тогда `search.mode` равен `context`. Блок `search` есть в каждом ответе."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /parse/batch",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/parse/batch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "parse",
+                "batch"
+              ]
+            },
+            "description": "Стандартизовать до 100 адресов одним запросом.\n\nДля выгрузок и чистки адресной базы. Нужны действующий ключ и отдельно выданное право на пакетную обработку (без права — `403`). Каждая строка пачки разбирается обычным разбором, как `/parse` с `extended=false`: поиск по стране не включается, блока `search` нет. Поэтому на строке без города ответ отличается от `/parse` по умолчанию: «достык 89б» без `scope` — это село Достык, а «абая 135» — пустой `results`. Чтобы ответы совпадали, передавайте город в `scope` или вызывайте `/parse` с `extended=false`. Адрес, который не разобрался, дает пустой `results`, остальная пачка обрабатывается как обычно. `scope_conflict` ставится у каждого адреса отдельно. В одном запросе не больше 100 адресов, тело запроса — не больше 256 КБ.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"addresses\": [\n    \"достык 89б\",\n    \"астана кабанбай батыра 11/5\"\n  ],\n  \"scope\": \"алматы\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Подсказки",
+      "description": "Подсказки по мере ввода адреса.",
+      "item": [
+        {
+          "name": "GET /suggest",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/suggest?q=алматы абылай х",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "suggest"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "алматы абылай х",
+                  "description": "Набранная часть адреса, 1–200 символов."
+                }
+              ]
+            },
+            "description": "Подсказки по частичному вводу.\n\nПодсказки по мере ввода адреса: населенные пункты, улицы и дома, которые продолжают набранную строку. В подсказках нет кодов реестра, индексов и иерархии: когда пользователь выбрал вариант, полную структуру получите через `/parse`. Если населенного пункта во вводе нет, в список встают улицы и дома по всей стране, а блок `search` показывает, как это сделано (параметр `extended`)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /suggest/compact",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/suggest/compact?q=алматы достык 89",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "suggest",
+                "compact"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "алматы достык 89",
+                  "description": "Набранная часть адреса, 1–200 символов."
+                }
+              ]
+            },
+            "description": "Подсказки с короткой подписью.\n\nТе же подсказки, что у `/suggest`, в том же порядке, с теми же параметрами. Отличаются только `text_ru` и `text_kz`: без «Республика Казахстан» и с короткими типами — «город Алматы» вместо «город республиканского значения Алматы», «район» вместо «район в городе». Типы из одного-двух слов («область», «сельский округ», «улица») не меняются. Подпись рассчитана на строку ввода."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /suggest/region",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/suggest/region?q=каргалы ала&scope=алматинская",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "suggest",
+                "region"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "каргалы ала",
+                  "description": "Набранная часть адреса, 1–200 символов."
+                },
+                {
+                  "key": "scope",
+                  "value": "алматинская",
+                  "description": "Область или город республиканского значения: название, код КАТО или UID."
+                }
+              ]
+            },
+            "description": "Подсказки внутри области.\n\nТо же, что `/suggest`, но `scope` обязателен и разрешается только среди областей и городов республиканского значения, как у `/parse/region`. Основной сценарий: область выбрана в форме отдельным полем, а пользователь набирает только улицу. Подсказки приходят только из этой области. Параметра `extended` нет, `search` в ответе всегда `null`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /suggest/city",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/suggest/city?q=торайг&scope=экибастуз",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "suggest",
+                "city"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "торайг",
+                  "description": "Набранная часть адреса, 1–200 символов."
+                },
+                {
+                  "key": "scope",
+                  "value": "экибастуз",
+                  "description": "Город республиканского, областного или районного значения: название, код КАТО или UID."
+                }
+              ]
+            },
+            "description": "Подсказки внутри города.\n\nТо же, что `/suggest`, но `scope` обязателен и разрешается только среди 91 города, как у `/parse/city`. Основной сценарий: город выбран в форме отдельным полем, а пользователь набирает только улицу. Подсказки приходят только из этого города, даже если его название во вводе не встречается. Параметра `extended` нет, `search` в ответе всегда `null`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /suggest/extended",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/suggest/extended?q=достык 8",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "suggest",
+                "extended"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "достык 8",
+                  "description": "Набранная часть адреса, 1–200 символов."
+                }
+              ]
+            },
+            "description": "Подсказки, улицу без города искать по всей стране.\n\nПодсказки, в которых улица без населенного пункта всегда ищется по всей стране, как в `/parse/extended`. На «дост» приходят улицы разных городов, на «достык 8» — дома 8 на этих улицах. Это не то же самое, что параметр `extended` у `/suggest`: там подсказки по стране появляются, только когда обычных подсказок нет или первая из них не улица и не дом. Названный в строке город держит подсказки внутри себя; со `scope` это обычные подсказки в области (`search.mode = \"context\"`). Блок `search` есть в каждом ответе. Ввод, завершенный пробелом, читается так же, как в `/parse/extended`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /suggest/compact/extended",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/suggest/compact/extended?q=достык 8",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "suggest",
+                "compact",
+                "extended"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "достык 8",
+                  "description": "Набранная часть адреса, 1–200 символов."
+                }
+              ]
+            },
+            "description": "Подсказки по стране с короткой подписью.\n\nТо же, что `/suggest/extended`; отличается только короткой подписью `text_ru` и `text_kz`, как `/suggest/compact`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Обратный поиск",
+      "description": "Адрес по коду реестра (индекс, РКА) и здания рядом с точкой.",
+      "item": [
+        {
+          "name": "GET /lookup",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/lookup?q=Z05T9X8",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "lookup"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "Z05T9X8",
+                  "description": "Код из реестра в одном из форматов; вид определяется по самой строке, регистр и пробелы по краям не важны."
+                }
+              ]
+            },
+            "description": "Адрес по почтовому индексу или РКА.\n\nАдрес по коду из реестра: новому или старому почтовому индексу или РКА. Вид кода определяется по самой строке. Поле `match` в результатах здесь `null`: строку разбирать не пришлось. Если кода нет в реестре или здание не привязано к улице, ответ `404`; строка, не похожая на код, — `422`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /nearby",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/nearby?lat=51.14006&lon=71.4133",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nearby"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "51.14006",
+                  "description": "Широта точки, градусы."
+                },
+                {
+                  "key": "lon",
+                  "value": "71.4133",
+                  "description": "Долгота точки, градусы."
+                }
+              ]
+            },
+            "description": "Здания рядом с точкой.\n\nЗдания рядом с точкой, ближние первыми. Каждый результат — обычный объект результата с двумя дополнительными полями: `distance_m` — расстояние от точки запроса в метрах с точностью до 0,1 и `shared_point` — сколько зданий записано в реестре ровно в этой же точке (1 — ответ про это здание; сотня — реестр знает лишь квартал). Поле `match` в результатах `null`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Демо",
+      "description": "Открытые ручки песочницы qaida.io: без ключа, с лимитами по IP и сокращенным ответом. Для ознакомления, не для интеграции.",
+      "item": [
+        {
+          "name": "GET /demo/parse",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/demo/parse?q=астана кабанбай батыра 11/5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "demo",
+                "parse"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "астана кабанбай батыра 11/5",
+                  "description": "Адрес в свободной форме, 2–200 символов."
+                }
+              ]
+            },
+            "description": "Демо: стандартизовать адрес.\n\nОткрытый вариант `/parse` для песочницы на qaida.io: без ключа, с лимитом по IP и сокращенным ответом — без блока `match`, РКА и кадастровые номера приходят строкой `\"*****\"`, внутренние `uid` не публикуются (`scope.uid` отсутствует). Индексы и координаты остаются. До 3 результатов. Параметров `include`, `exclude` и `units` нет. Только для ознакомления: встраивать в свои продукты нельзя.\n\n**Лимит по IP.** `/demo/parse`, `/demo/parse/extended`, `/demo/lookup` и `/demo/nearby` делят одну корзину: вместимость 120 запросов, пополнение 120 в час. Это не квота за скользящий час. Лимит исчерпан — `429` с `Retry-After`.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /demo/suggest",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/demo/suggest?q=алматы абылай х",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "demo",
+                "suggest"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "алматы абылай х",
+                  "description": "Набранная часть адреса, 2–200 символов."
+                }
+              ]
+            },
+            "description": "Демо: подсказки.\n\nОткрытый вариант `/suggest`: без ключа, с лимитом по IP. До 8 подсказок; `uid` в подсказках всегда `null`, `scope.uid` не публикуется. Только для ознакомления.\n\n**Лимит по IP.** `/demo/suggest` и `/demo/suggest/extended` делят одну корзину: вместимость 600 запросов, пополнение 600 в час. Лимит исчерпан — `429` с `Retry-After`.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /demo/parse/extended",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/demo/parse/extended?q=достык 8",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "demo",
+                "parse",
+                "extended"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "достык 8",
+                  "description": "Адрес, 2–200 символов."
+                }
+              ]
+            },
+            "description": "Демо: стандартизовать адрес, улицу без города искать по всей стране.\n\nОткрытый вариант `/parse/extended`: без ключа, с лимитом по IP и сокращенным ответом, как у `/demo/parse`. До 3 результатов. Корзина лимита общая с `/demo/parse`: 120 запросов, пополнение 120 в час. Только для ознакомления.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /demo/suggest/extended",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/demo/suggest/extended?q=достык 8",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "demo",
+                "suggest",
+                "extended"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "достык 8",
+                  "description": "Набранная часть адреса, 2–200 символов."
+                }
+              ]
+            },
+            "description": "Демо: подсказки по всей стране.\n\nОткрытый вариант `/suggest/extended`: без ключа, с лимитом по IP; до 8 подсказок, `uid` всегда `null`. Корзина лимита общая с `/demo/suggest`: 600 запросов, пополнение 600 в час. Только для ознакомления.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /demo/lookup",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/demo/lookup?q=Z05T9X8",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "demo",
+                "lookup"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "Z05T9X8",
+                  "description": "Новый почтовый индекс (`A00A0A0`), РКА (15 цифр) или старый индекс (4–6 цифр), как у `/lookup`."
+                }
+              ]
+            },
+            "description": "Демо: адрес по почтовому индексу или РКА.\n\nОткрытый вариант `/lookup`: принимает то же (новый индекс, РКА, старый индекс), без ключа, с лимитом по IP и сокращенным ответом, как у `/demo/parse`. Корзина лимита общая с `/demo/parse`: 120 запросов, пополнение 120 в час. Только для ознакомления.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /demo/nearby",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/demo/nearby?lat=51.14006&lon=71.4133",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "demo",
+                "nearby"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "51.14006",
+                  "description": "Широта точки, градусы."
+                },
+                {
+                  "key": "lon",
+                  "value": "71.4133",
+                  "description": "Долгота точки, градусы."
+                }
+              ]
+            },
+            "description": "Демо: здания рядом с точкой.\n\nОткрытый вариант `/nearby`: без ключа, с лимитом по IP и сокращенным ответом; не больше 5 зданий за запрос. Корзина лимита общая с `/demo/parse`: 120 запросов, пополнение 120 в час. Только для ознакомления.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
