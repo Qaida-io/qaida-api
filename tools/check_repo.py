@@ -9,6 +9,7 @@
   3. Каждый пример (curl, Python, JavaScript, PHP) и рецепты используют только пути и параметры описания;
      у каждого языка один и тот же набор скриптов.
   4. В файлах нет ключей API (48 шестнадцатеричных знаков) и буквы «е с точками» (в текстах проекта всегда «е»).
+  5. В сохраненных ответах Postman закрыты маской поля дополнительного доступа; лицензия и три README согласованы.
 Выходной код 1, если нашлась хоть одна проблема.
 """
 import json
@@ -25,6 +26,12 @@ COLLECTION = ROOT / 'postman' / 'qaida-api.postman_collection.json'
 TEXT_SUFFIXES = {'.md', '.json', '.yaml', '.yml', '.py', '.mjs', '.php', '.sh', '.html', '.csv', '.txt'}
 LANGUAGES = {'curl': '.sh', 'python': '.py', 'javascript': '.mjs', 'php': '.php'}
 OPTIONS_KEYS = {'params', 'body', 'retries'}      # ключи настроек вызова в JavaScript-клиенте, а не параметры API
+
+MASK = '*****'
+EXTRA_FIELDS = ('cadastre_number', 'land_cadastre_number', 'floors', 'flats_count', 'non_residential_count', 'market')
+DEMO_MASKED = ('rca', 'cadastre_number', 'land_cadastre_number')   # живое демо цены и атрибуты дома отдает открытыми
+README_FILES = {'en': 'README.en.md', 'ru': 'README.md', 'kk': 'README.kk.md'}
+CLONE = 'git clone https://github.com/qaida-io/qaida-api && cd qaida-api/examples'
 
 problems = []
 
@@ -84,6 +91,64 @@ def check_postman(operations):
     import build_postman
     if COLLECTION.read_text(encoding='utf8') != build_postman.build():
         problem('Postman: коллекция расходится с описанием, запустите tools/build_postman.py')
+
+
+def unmasked(node, keys, where='', apartment_rca=False):
+    """Пути, где поле из keys (и РКА узла квартиры при apartment_rca) не закрыто маской."""
+    found = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            here = f'{where}.{key}'
+            if key in keys and value != MASK:
+                found.append(here)
+            elif apartment_rca and key == 'rca' and node.get('type') == 'apartment' and value != MASK:
+                found.append(here)
+            else:
+                found += unmasked(value, keys, here, apartment_rca)
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            found += unmasked(value, keys, f'{where}[{index}]', apartment_rca)
+    return found
+
+
+def check_postman_masks():
+    """В сохраненных ответах ручек с ключом поля доп. доступа закрыты; у демо закрыты РКА и кадастровые номера."""
+    collection = json.loads(COLLECTION.read_text(encoding='utf8'))
+    stack = list(collection['item'])
+    while stack:
+        item = stack.pop()
+        if 'item' in item:
+            stack.extend(item['item'])
+            continue
+        demo = item['name'].split(' ', 1)[1].startswith('/demo/')
+        for response in item.get('response', []):
+            keys, apartment = (DEMO_MASKED, False) if demo else (EXTRA_FIELDS, True)
+            for where in unmasked(json.loads(response['body']), keys, apartment_rca=apartment):
+                problem(f'Postman: «{item["name"]}», ответ «{response["name"]}» — поле не закрыто маской: {where}')
+    auth = {entry['key']: entry['value'] for entry in collection['auth']['apikey']}
+    if collection['auth']['type'] != 'apikey' or auth != {'key': 'X-Api-Key', 'value': '{{apiKey}}', 'in': 'header'}:
+        problem('Postman: ключ должен идти заголовком X-Api-Key из переменной {{apiKey}}')
+
+
+def check_license_and_readmes():
+    licence = (ROOT / 'LICENSE').read_text(encoding='utf8')
+    if not (licence.startswith('MIT License') and 'Copyright (c) 2026 ИП Tenzor (Qaida)' in licence):
+        problem('LICENSE: ожидается MIT и держатель «ИП Tenzor (Qaida)»')
+    spec = json.loads(SPEC_JSON.read_text(encoding='utf8'))
+    if spec['info'].get('license') != {'name': 'MIT', 'identifier': 'MIT'}:
+        problem('Описание: info.license должна быть MIT')
+    for language, name in README_FILES.items():
+        text = (ROOT / name).read_text(encoding='utf8')
+        for other_language, other in README_FILES.items():
+            if other_language != language and f'({other})' not in text:
+                problem(f'{name}: нет ссылки на {other}')
+        if CLONE not in text:
+            problem(f'{name}: нет команды клонирования «{CLONE}»')
+        for line in text.splitlines():
+            if line.startswith(('| `GET', '| `POST')):          # таблица ручек: последний столбец — название скрипта
+                match = re.fullmatch(r'`(\w+)`(?: \((?:ключ|key|кілт)\))?', line.strip().strip('|').split('|')[-1].strip())
+                if match and not (ROOT / 'examples' / 'python' / f'{match.group(1)}.py').exists():
+                    problem(f'{name}: в таблице ручек назван скрипт {match.group(1)}, которого нет в examples')
 
 
 def balanced(text, start):
@@ -218,6 +283,8 @@ def main():
     check_postman(operations)
     check_examples(operations)
     check_recipes(operations)
+    check_postman_masks()
+    check_license_and_readmes()
     check_text_files()
     if problems:
         print('\n'.join(problems))
