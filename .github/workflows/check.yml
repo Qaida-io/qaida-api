@@ -31,10 +31,10 @@ jobs:
           pip install pyyaml==6.0.4
           python tools/check_repo.py
 
-  demo:
-    name: Примеры и рецепты на живом демо
+  examples:
+    name: Примеры и рецепты на локальной заглушке
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,26 +43,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: curl
-        run: tools/run_demo_examples.sh curl
-      - name: Python
-        run: tools/run_demo_examples.sh python
-      - name: Node.js
-        run: tools/run_demo_examples.sh javascript
-      - name: PHP
+      - name: PHP с расширением curl
         run: |
           php -v
           php -r 'exit(function_exists("curl_init") ? 0 : 1);'
-          tools/run_demo_examples.sh php
-      - name: Рецепт csv-clean
-        run: |
-          python recipes/csv-clean/clean.py recipes/csv-clean/input.csv "$RUNNER_TEMP/out.csv"
-          test "$(wc -l < "$RUNNER_TEMP/out.csv")" -eq 6
-      - name: Рецепт autocomplete-form
-        run: |
-          node recipes/autocomplete-form/server.mjs &
-          sleep 2
-          curl -fsS http://127.0.0.1:3000/ -o /dev/null
-          curl -fsS -G http://127.0.0.1:3000/suggest --data-urlencode 'q=достык 8' | grep -q '"suggestions"'
-          curl -fsS -G http://127.0.0.1:3000/parse --data-urlencode 'q=астана достык 8' | grep -q '"results"'
-          kill %1
+      - name: Примеры на curl, Python, Node.js, PHP и оба рецепта (к боевому API ни одного запроса)
+        run: tools/run_examples.sh stub
+
+  live:
+    name: Живое демо
+    # Только по расписанию и вручную: у демо лимит 120 запросов в час на сеть, в pull request и push его не тратим.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: live-demo
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Примеры и рецепты на живом демо через прокси с паузой 2,2 с и бюджетом 100 запросов
+        run: tools/run_examples.sh live
