@@ -2,11 +2,11 @@
 
 [English](README.en.md) · **Русский** · [Қазақша](README.kk.md)
 
-[![check](https://github.com/qaida-io/qaida-api/actions/workflows/check.yml/badge.svg)](https://github.com/qaida-io/qaida-api/actions/workflows/check.yml)
+[![check](https://github.com/qaida-io/qaida-api/actions/workflows/check.yml/badge.svg)](https://github.com/qaida-io/qaida-api/actions/workflows/check.yml) [![Run in Postman](https://run.pstmn.io/button.svg)](https://god.gw.postman.com/run-collection/25682684-bc559e24-9773-46d3-ad70-b9265360052b?action=collection%2Ffork&source=rip_markdown&collection-url=entityId%3D25682684-bc559e24-9773-46d3-ad70-b9265360052b%26entityType%3Dcollection%26workspaceId%3D44037302-6248-4102-96f4-655789955ced)
 
 Qaida — HTTP-API адресов Казахстана. Принимает адрес в свободной форме на русском или казахском — с опечатками, сокращениями и лишними словами — и возвращает иерархию «область → город → улица → здание» с кодами КАТО, РКО и РКА, почтовыми индексами и координатами из государственного адресного регистра. Есть подсказки по мере ввода, поиск по индексу или РКА и здания рядом с точкой.
 
-В репозитории — готовые примеры, два [рецепта](#рецепты), [описание OpenAPI 3.1](openapi/qaida-public-v1.yaml) и коллекция Postman. Полная документация: <https://qaida.io/docs>.
+В репозитории — готовые примеры, два [рецепта](#рецепты), [описание OpenAPI 3.1](openapi/qaida-public-v1.yaml) и [коллекция Postman](https://www.postman.com/qaida-io/qaida-api). Полная документация: <https://qaida.io/docs>.
 
 ## Что внутри
 

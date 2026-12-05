@@ -2,11 +2,11 @@
 
 [English](README.en.md) · [Русский](README.md) · **Қазақша**
 
-[![check](https://github.com/qaida-io/qaida-api/actions/workflows/check.yml/badge.svg)](https://github.com/qaida-io/qaida-api/actions/workflows/check.yml)
+[![check](https://github.com/qaida-io/qaida-api/actions/workflows/check.yml/badge.svg)](https://github.com/qaida-io/qaida-api/actions/workflows/check.yml) [![Run in Postman](https://run.pstmn.io/button.svg)](https://god.gw.postman.com/run-collection/25682684-bc559e24-9773-46d3-ad70-b9265360052b?action=collection%2Ffork&source=rip_markdown&collection-url=entityId%3D25682684-bc559e24-9773-46d3-ad70-b9265360052b%26entityType%3Dcollection%26workspaceId%3D44037302-6248-4102-96f4-655789955ced)
 
 Qaida — Қазақстан мекенжайларына арналған HTTP-API. Ол еркін түрде жазылған мекенжайды (орысша немесе қазақша; қатесі, қысқартуы, артық сөздері болса да) қабылдап, «облыс → қала → көше → ғимарат» иерархиясын, КАТО, РКО және РКА кодтарын, пошта индекстерін және мемлекеттік мекенжай тіркелімінен алынған координаталарды қайтарады. Мекенжайды теру кезінде ұсыныстар алу, индекс немесе РКА бойынша іздеу және нүктеге жақын ғимараттарды табу мүмкіндіктері де бар.
 
-Репозиторийде дайын мысалдар, екі [рецепт](#рецепттер), [OpenAPI 3.1 сипаттамасы](openapi/qaida-public-v1.yaml) және Postman коллекциясы бар. Толық құжаттама: <https://qaida.io/docs>.
+Репозиторийде дайын мысалдар, екі [рецепт](#рецепттер), [OpenAPI 3.1 сипаттамасы](openapi/qaida-public-v1.yaml) және [Postman коллекциясы](https://www.postman.com/qaida-io/qaida-api) бар. Толық құжаттама: <https://qaida.io/docs>.
 
 ## Ішінде не бар
 
