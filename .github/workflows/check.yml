@@ -67,5 +67,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Описание совпадает с опубликованным на qaida.io/openapi.json
+        run: |
+          curl -fsS --retry 2 https://qaida.io/openapi.json -o "$RUNNER_TEMP/site-openapi.json"
+          if ! cmp -s "$RUNNER_TEMP/site-openapi.json" openapi/qaida-public-v1.json; then
+            echo '::error::openapi/qaida-public-v1.json расходится с https://qaida.io/openapi.json: обновите копию в репозитории или файл на сайте'
+            exit 1
+          fi
       - name: Примеры и рецепты на живом демо через прокси с паузой 2,2 с и бюджетом 100 запросов
         run: tools/run_examples.sh live
