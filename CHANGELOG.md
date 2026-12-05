@@ -2,6 +2,16 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/). Версия описания OpenAPI указана в `info.version`.
 
+## Не выпущено
+
+### Проверки
+
+- Ежедневная проверка сверяет `openapi/qaida-public-v1.json` с опубликованным https://qaida.io/openapi.json и падает, если копии разошлись.
+
+### Postman
+
+- Описание коллекции ссылается на https://qaida.io/openapi.json и этот репозиторий вместо пути внутри репозитория.
+
 ## 1.0.0 — 05.12.2026
 
 Первая версия.

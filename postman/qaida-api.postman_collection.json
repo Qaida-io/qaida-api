@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Qaida API — адреса Казахстана",
-    "description": "Разбор адреса, подсказки, поиск по коду и по координате. Описание API: openapi/qaida-public-v1.yaml. Ключ — в переменной `apiKey` окружения; запросы папки «Демо» ключа не требуют. Необязательные параметры — в описании каждого запроса.",
+    "description": "Разбор адреса, подсказки, поиск по коду и по координате. Описание API: https://qaida.io/openapi.json, примеры и рецепты: https://github.com/Qaida-io/qaida-api. Ключ — в переменной `apiKey` окружения; запросы папки «Демо» ключа не требуют. Необязательные параметры — в описании каждого запроса.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
