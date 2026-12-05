@@ -2,17 +2,21 @@
 
 **English** · [Русский](README.md) · [Қазақша](README.kk.md)
 
+[![check](https://github.com/qaida-io/qaida-api/actions/workflows/check.yml/badge.svg)](https://github.com/qaida-io/qaida-api/actions/workflows/check.yml)
+
 Qaida is an HTTP API for Kazakhstan addresses. It takes a free-form address in Russian or Kazakh — with typos, abbreviations and noise — and returns the hierarchy "region → city → street → building" with KATO, RKO and RKA codes, postal codes and coordinates from the state address register. Suggestions as you type, lookup by postal code or RKA, and buildings near a point are included.
 
-This repository holds ready-to-run examples, an [OpenAPI 3.1 description](openapi/qaida-public-v1.yaml) and a Postman collection. Full documentation: <https://qaida.io/docs>.
+This repository holds ready-to-run examples, two [recipes](#recipes), an [OpenAPI 3.1 description](openapi/qaida-public-v1.yaml) and a Postman collection. Full documentation: <https://qaida.io/docs>.
 
 ## What is inside
 
 | Path | What |
 | --- | --- |
 | `openapi/qaida-public-v1.yaml`, `.json` | OpenAPI 3.1 description of the public endpoints (the same content in two formats) |
-| `postman/` | Postman collection and environment |
-| `examples/curl`, `python`, `javascript`, `php` | One short script per endpoint: parse, suggest, lookup, nearby, batch |
+| `postman/` | Postman collection with saved responses, and an environment |
+| `examples/curl`, `python`, `javascript`, `php` | One short script per endpoint: parse, suggest, lookup, nearby, batch; the names are the same in all four languages |
+| `recipes/` | Two complete recipes: cleaning a CSV of addresses, and an autocomplete form |
+| `tools/` | Repository checks (`check_repo.py`) and the Postman collection builder (`build_postman.py`) |
 
 ## Quick start (no key)
 
@@ -41,21 +45,30 @@ export QAIDA_API_KEY=...         # then the same scripts call /parse, /suggest, 
 ./curl/parse.sh
 ```
 
-`POST /parse/batch` (up to 100 addresses per request) needs a separate right, enabled on request to qaida@tenzor-ai.com; it has no demo variant.
+`POST /parse/batch` (up to 100 addresses per request) needs a separate right, enabled on request to qaida@tenzor-ai.com; it has no demo variant. The scripts marked "key" in the table below have none either: without `QAIDA_API_KEY` they print "Задайте QAIDA_API_KEY" (set QAIDA_API_KEY) and call nothing.
 
 ## Endpoints
 
-| Endpoint | What it does |
-| --- | --- |
-| `GET /parse` | Standardize one address |
-| `GET /parse/region`, `/parse/city` | The same inside a region or a city given in `scope` (required) |
-| `GET /parse/extended` | A street without a city is searched across the whole country |
-| `POST /parse/batch` | Up to 100 addresses at once |
-| `GET /suggest`, `/suggest/compact` | Suggestions while the user types; `compact` has shorter captions |
-| `GET /suggest/region`, `/suggest/city`, `/suggest/extended`, `/suggest/compact/extended` | Suggestions inside a region or city, or across the country |
-| `GET /lookup` | Address by new or old postal code, or by RKA |
-| `GET /nearby` | Buildings near a point |
-| `GET /demo/parse`, `/demo/suggest`, `/demo/parse/extended`, `/demo/suggest/extended`, `/demo/lookup`, `/demo/nearby` | Open demo, no key |
+The script named in the third column lives in each of the folders `examples/curl`, `python`, `javascript` and `php` (with the extension of that language).
+
+| Endpoint | What it does | Script |
+| --- | --- | --- |
+| `GET /parse` | Standardize one address | `parse` |
+| `GET /parse` with `include` | Extra data: prices, year and floors, the apartment | `parse_include` (key) |
+| `GET /parse/region` | The same inside a region given in `scope` (required) | — |
+| `GET /parse/city` | The same inside a city given in `scope` (required) | `parse_city` (key) |
+| `GET /parse/extended` | A street without a city is searched across the whole country; the response has a `search` block | `parse_extended` |
+| `POST /parse/batch` | Up to 100 addresses at once | `batch` (key) |
+| `GET /suggest` | Suggestions while the user types | `suggest` |
+| `GET /suggest` with `units=true` | The apartments of a building among the suggestions | `suggest_units` (key) |
+| `GET /suggest/compact` | The same suggestions with a short caption | `suggest_compact` (key) |
+| `GET /suggest/region` | Suggestions inside a region given in `scope` | — |
+| `GET /suggest/city` | Suggestions inside a city given in `scope` | `suggest_city` (key) |
+| `GET /suggest/extended` | Suggestions across the country; the response has a `search` block | `suggest_extended` |
+| `GET /suggest/compact/extended` | The same with a short caption | `suggest_compact_extended` (key) |
+| `GET /lookup` | Address by new or old postal code, or by RKA | `lookup` |
+| `GET /nearby` | Buildings near a point | `nearby` |
+| `GET /demo/parse`, `/demo/suggest`, `/demo/parse/extended`, `/demo/suggest/extended`, `/demo/lookup`, `/demo/nearby` | Open demo, no key | the same scripts without `QAIDA_API_KEY` |
 
 ## Reading the response
 
@@ -69,10 +82,42 @@ export QAIDA_API_KEY=...         # then the same scripts call /parse, /suggest, 
 
 Rate limits are per account, not per IP. Retry only `429` (header `Retry-After`) and `503`; other codes will repeat. Use a timeout of about 5 seconds. Errors are `{"detail": ...}`: a string, or a list of `{type, loc, msg}` for invalid parameters (`422`). The examples show a retry loop in the small client of each language.
 
+## Recipes
+
+Small complete programs on top of the API: standard library only, nothing to install. Without a key both recipes run on the open demo.
+
+| Recipe | What it does |
+| --- | --- |
+| [`recipes/csv-clean`](recipes/csv-clean) | Python: reads a CSV with an address column and appends the standard address, KATO, RKA, postal code, coordinate and match grade. With a key it sends batches of 100 through `/parse/batch`, or one by one through `/parse` if the key has no batch right; it retries `429` and `503` by `Retry-After`. Without a key it takes the first 5 rows |
+| [`recipes/autocomplete-form`](recipes/autocomplete-form) | Node.js: an input with suggestions. A server on the built-in `http` proxies `/suggest` and `/parse`; the key is read from the environment and never reaches the browser |
+
+```bash
+python3 recipes/csv-clean/clean.py recipes/csv-clean/input.csv out.csv
+node recipes/autocomplete-form/server.mjs      # http://127.0.0.1:3000
+```
+
+## Client in other languages
+
+The OpenAPI description can generate a client. Below is the command for [OpenAPI Generator](https://openapi-generator.tech) in Docker; the generator is chosen with `-g`:
+
+| Language | `-g` value |
+| --- | --- |
+| TypeScript | `typescript-fetch` |
+| Java | `java` |
+| C# | `csharp` |
+| Go | `go` |
+
+```bash
+docker run --rm -v "$PWD:/local" openapitools/openapi-generator-cli generate \
+  -i /local/openapi/qaida-public-v1.yaml -g typescript-fetch -o /local/out/typescript
+```
+
+The client passes the API key in the `X-Api-Key` header (the `ApiKeyAuth` security scheme of the description). Generated code is not stored in this repository. Support for OpenAPI 3.1 in generators is sometimes incomplete: check the result, and when in doubt rely on the description.
+
 ## For AI assistants and code generators
 
 Use [`openapi/qaida-public-v1.yaml`](openapi/qaida-public-v1.yaml) as the source of truth for endpoints, parameters and response shapes; a machine-readable summary is also at <https://api.qaida.io/llms.txt>. Import the description into Postman (File → Import) or any OpenAPI 3.1 generator.
 
 ## License and terms
 
-The code and files in this repository are under the [MIT License](LICENSE). Using the API is governed by the [Terms of Use](https://qaida.io/terms). Questions: qaida@tenzor-ai.com.
+The code and files in this repository are under the [MIT License](LICENSE). Using the API is governed by the [Terms of Use](https://qaida.io/terms). Questions: qaida@tenzor-ai.com. A mistake in an example or a wrong answer for an address can be filed as an issue from the template; report vulnerabilities as described in [SECURITY.md](SECURITY.md). Changes are in [CHANGELOG.md](CHANGELOG.md).
