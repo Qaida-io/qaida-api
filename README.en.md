@@ -2,11 +2,11 @@
 
 **English** · [Русский](README.md) · [Қазақша](README.kk.md)
 
-[![check](https://github.com/qaida-io/qaida-api/actions/workflows/check.yml/badge.svg)](https://github.com/qaida-io/qaida-api/actions/workflows/check.yml)
+[![check](https://github.com/qaida-io/qaida-api/actions/workflows/check.yml/badge.svg)](https://github.com/qaida-io/qaida-api/actions/workflows/check.yml) [![Run in Postman](https://run.pstmn.io/button.svg)](https://god.gw.postman.com/run-collection/25682684-bc559e24-9773-46d3-ad70-b9265360052b?action=collection%2Ffork&source=rip_markdown&collection-url=entityId%3D25682684-bc559e24-9773-46d3-ad70-b9265360052b%26entityType%3Dcollection%26workspaceId%3D44037302-6248-4102-96f4-655789955ced)
 
 Qaida is an HTTP API for Kazakhstan addresses. It takes a free-form address in Russian or Kazakh — with typos, abbreviations and noise — and returns the hierarchy "region → city → street → building" with KATO, RKO and RKA codes, postal codes and coordinates from the state address register. Suggestions as you type, lookup by postal code or RKA, and buildings near a point are included.
 
-This repository holds ready-to-run examples, two [recipes](#recipes), an [OpenAPI 3.1 description](openapi/qaida-public-v1.yaml) and a Postman collection. Full documentation: <https://qaida.io/docs>.
+This repository holds ready-to-run examples, two [recipes](#recipes), an [OpenAPI 3.1 description](openapi/qaida-public-v1.yaml) and a [Postman collection](https://www.postman.com/qaida-io/qaida-api). Full documentation: <https://qaida.io/docs>.
 
 ## What is inside
 
