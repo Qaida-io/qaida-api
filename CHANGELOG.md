@@ -6,7 +6,7 @@
 
 ### Проверки
 
-- Ежедневная проверка сверяет `openapi/qaida-public-v1.json` с опубликованным https://qaida.io/openapi.json и падает, если копии разошлись.
+- Ежедневная проверка сверяет `openapi/qaida-public-v1.json` с опубликованными https://qaida.io/openapi.json и https://api.qaida.io/openapi.json и падает, если копии разошлись.
 
 ### Postman
 
