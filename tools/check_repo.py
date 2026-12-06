@@ -267,7 +267,7 @@ def check_recipes(operations):
 def check_text_files():
     keys = re.compile(r'\b[0-9a-f]{48}\b', re.I)
     for file in sorted(ROOT.rglob('*')):
-        if not file.is_file() or '.git' in file.parts or file.suffix not in TEXT_SUFFIXES:
+        if not file.is_file() or '.git' in file.parts or '.venv' in file.parts or file.suffix not in TEXT_SUFFIXES:
             continue
         text = file.read_text(encoding='utf8')
         if keys.search(text):

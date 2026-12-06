@@ -17,6 +17,7 @@ This repository holds ready-to-run examples, two [recipes](#recipes), an [OpenAP
 | `examples/curl`, `python`, `javascript`, `php` | One short script per endpoint: parse, suggest, lookup, nearby, batch; the names are the same in all four languages |
 | `recipes/` | Two complete recipes: cleaning a CSV of addresses, and an autocomplete form |
 | `tools/` | Repository checks (`check_repo.py`) and the Postman collection builder (`build_postman.py`) |
+| `mcp/` | MCP server for AI agents (Claude, Cursor and others): parse, suggest, lookup and nearby as tools; needs a key |
 
 ## Quick start (no key)
 
@@ -117,6 +118,8 @@ The client passes the API key in the `X-Api-Key` header (the `ApiKeyAuth` securi
 ## For AI assistants and code generators
 
 Use [`openapi/qaida-public-v1.yaml`](openapi/qaida-public-v1.yaml) as the source of truth for endpoints, parameters and response shapes; a machine-readable summary is also at <https://api.qaida.io/llms.txt>. Import the description into Postman (File → Import) or any OpenAPI 3.1 generator.
+
+For agents that support MCP (Claude, Cursor and others) there is a ready server in [`mcp/`](mcp/README.en.md): parse, suggest, lookup and nearby as tools. It installs with a single `uvx` command, works with an API key and tells the agent how much of the daily quota is left.
 
 ## License and terms
 
