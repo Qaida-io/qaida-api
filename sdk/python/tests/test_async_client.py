@@ -79,7 +79,7 @@ def test_async_parse_many_chunks() -> None:
 
 
 def test_async_parse_many_403_single() -> None:
-    api = AsyncApi(error(403), echo_parse, error(422, "bad"))
+    api = AsyncApi(error(403), echo_parse, error(422, [{"type": "x", "loc": ["query", "q"], "msg": "bad"}]))
     result = run(api.async_client().parse_many(["а 1", "б 2"], scope="алматы"))
     assert result.complete is True
     assert result.items[0].best is not None and isinstance(result.items[1].error, qaida.InvalidRequestError)
@@ -119,3 +119,10 @@ def test_async_matches_sync_signatures() -> None:
         async_ = inspect.signature(getattr(qaida.AsyncQaida, name)).parameters
         assert list(sync) == list(async_), name
         assert [p.default for p in sync.values()] == [p.default for p in async_.values()], name
+
+
+def test_async_single_mode_request_level_422_stops_run() -> None:
+    api = AsyncApi(error(403), error(422, [{"type": "x", "loc": ["query", "include"], "msg": "bad"}]))
+    result = run(api.async_client().parse_many(["а 1", "б 2"], include=["prises"]))  # type: ignore[list-item]
+    assert result.complete is False and len(api.requests) == 2
+    assert api.requests[1].url.params["top_k"] == "1"

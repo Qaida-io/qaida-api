@@ -12,10 +12,17 @@ from ._routes import MAX_BATCH
 MAX_ADDRESS = 200
 
 
+def is_address_error(error: InvalidRequestError) -> bool:
+    """A 422 about the address itself (every problem is in ``q``), not about the request."""
+    return bool(error.errors) and all(list(item.get("loc") or [])[-1:] == ["q"] for item in error.errors)
+
+
 class ManyRun:
     """One ``parse_many`` run: an item slot per input address, filled by batches or by single ``/parse`` calls."""
 
     def __init__(self, addresses: Iterable[str], chunk_size: int) -> None:
+        if isinstance(addresses, str):
+            raise TypeError("addresses must be a list of strings, not one string")
         if not 1 <= chunk_size <= MAX_BATCH:
             raise ValueError(f"chunk_size must be 1 to {MAX_BATCH}, got {chunk_size}")
         self.addresses = list(addresses)

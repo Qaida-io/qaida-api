@@ -172,3 +172,26 @@ def test_context_manager_closes_own_client_only() -> None:
         pass
     assert not external.is_closed
     external.close()
+
+
+def test_library_logger_has_null_handler() -> None:
+    assert any(isinstance(h, logging.NullHandler) for h in logging.getLogger("qaida").handlers)
+
+
+def test_user_http_client_timeout_respected() -> None:
+    seen: list[dict[str, float]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.extensions["timeout"])
+        return ok(EMPTY)
+
+    transport = httpx.MockTransport(handler)
+    Qaida("test-key", http_client=httpx.Client(transport=transport, timeout=33.0)).parse("абая 1")
+    Qaida("test-key", http_client=httpx.Client(transport=transport, timeout=33.0), timeout=5.0).parse("абая 1")
+    assert seen[0]["read"] == 33.0 and seen[1]["read"] == 5.0
+
+
+def test_own_client_default_timeout_is_ten_seconds() -> None:
+    client = Qaida("test-key")
+    assert client._http.timeout.read == 10.0
+    client.close()

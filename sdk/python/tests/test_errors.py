@@ -98,3 +98,25 @@ def test_retry_after_seconds() -> None:
 
 def test_retry_after_http_date_is_none() -> None:
     assert retry_after_seconds(httpx.Headers({"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"})) is None
+
+
+def test_error_headers_case_insensitive() -> None:
+    error = error_from_response(429, httpx.Headers({"Retry-After": "120"}), b'{"detail": "x"}')
+    assert error.headers.get("Retry-After") == "120"
+
+
+def test_error_pickles() -> None:
+    import pickle
+
+    headers = httpx.Headers({"Retry-After": "7", "X-Request-Id": "req-5", "RateLimit": "parse-day;a=0;w=7"})
+    error = error_from_response(429, headers, b'{"detail": "Rate limit exceeded"}')
+    copy = pickle.loads(pickle.dumps(error))
+    assert type(copy) is qaida.RateLimitError and str(copy) == str(error)
+    assert copy.retry_after == 7.0 and copy.request_id == "req-5" and copy.rate_limit == error.rate_limit
+    assert copy.headers.get("retry-after") == "7"
+
+
+def test_422_errors_keep_only_loc_msg_type() -> None:
+    body = b'{"detail": [{"type": "string_too_long", "loc": ["query", "q"], "msg": "too long", "input": "secret"}]}'
+    error = error_from_response(422, httpx.Headers({}), body)
+    assert error.errors == [{"type": "string_too_long", "loc": ["query", "q"], "msg": "too long"}]

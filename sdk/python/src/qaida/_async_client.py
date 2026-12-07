@@ -12,7 +12,7 @@ import httpx
 
 from . import _base
 from ._errors import InvalidRequestError, PermissionDeniedError, QaidaError, retry_after_seconds
-from ._many import ManyRun
+from ._many import ManyRun, is_address_error
 from ._models import BatchResponse, BatchResult, LookupResponse, NearbyResponse, ParseResponse, SuggestResponse
 from ._ratelimit import RateLimit, rate_limit_from_headers
 from ._routes import (
@@ -32,8 +32,9 @@ class AsyncQaida:
     """Asynchronous client for the Qaida Kazakhstan address API; the same methods as ``Qaida``, awaited.
 
     ``api_key`` defaults to ``QAIDA_API_KEY``, ``base_url`` to ``QAIDA_API_BASE`` or ``https://api.qaida.io``.
-    ``timeout`` applies to every request. 429 and 503 answers are retried up to ``max_retries`` times after the
-    pause the API asks for, unless that pause is longer than ``max_retry_wait`` seconds (the daily quota is over).
+    ``timeout`` is 10 seconds; with your own ``http_client`` its own timeout applies unless you pass one.
+    429 and 503 answers are retried up to ``max_retries`` times after the pause the API asks for, unless that pause
+    is longer than ``max_retry_wait`` seconds (the daily quota is over).
     """
 
     def __init__(
@@ -41,7 +42,7 @@ class AsyncQaida:
         api_key: str | None = None,
         *,
         base_url: str | None = None,
-        timeout: float | httpx.Timeout | None = 10.0,
+        timeout: _base.Timeout | _base.NotGiven = _base.NOT_GIVEN,
         max_retries: int = 2,
         max_retry_wait: float = 30.0,
         http_client: httpx.AsyncClient | None = None,
@@ -51,7 +52,9 @@ class AsyncQaida:
         self._settings = _base.resolve_settings(api_key, base_url, timeout, max_retries, max_retry_wait)
         self._headers = _base.request_headers(self._settings, __version__)
         self._own_http = http_client is None
-        self._http = http_client if http_client is not None else httpx.AsyncClient()
+        self._http = (
+            http_client if http_client is not None else httpx.AsyncClient(timeout=_base.own_client_timeout(timeout))
+        )
         self._sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
         self.rate_limit: RateLimit | None = None
         """The limit reported by the last answer that had one."""
@@ -257,7 +260,7 @@ class AsyncQaida:
                 try:
                     single = await self.parse(
                         run.addresses[index],
-                        top_k=top_k,
+                        top_k=1 if top_k is None else top_k,  # у /parse/batch по умолчанию один кандидат
                         scope=scope,
                         extended=False,
                         units=units,
@@ -265,6 +268,9 @@ class AsyncQaida:
                         exclude=exclude,
                     )
                 except InvalidRequestError as exc:
+                    if not is_address_error(exc):  # плохой scope или include: дальше все адреса упадут так же
+                        run.stop(exc)
+                        break
                     run.fail(index, exc)
                 except QaidaError as exc:
                     run.stop(exc)

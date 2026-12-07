@@ -17,6 +17,7 @@ DEFAULT_BASE_URL = "https://api.qaida.io"
 MAX_BACKOFF = 8.0
 
 logger = logging.getLogger("qaida")
+logger.addHandler(logging.NullHandler())  # библиотека не печатает сама: журнал настраивает приложение
 
 
 class _Model(Protocol):
@@ -29,11 +30,30 @@ class _Model(Protocol):
 M = TypeVar("M", bound=_Model)
 
 
+DEFAULT_TIMEOUT = 10.0
+
+
+class NotGiven:
+    """Default of ``timeout``: 10 seconds, or the own timeout of an ``http_client`` you pass."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "NOT_GIVEN"
+
+    def __bool__(self) -> bool:
+        return False
+
+
+NOT_GIVEN = NotGiven()
+Timeout = float | httpx.Timeout | None
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     api_key: str
     base_url: str
-    timeout: float | httpx.Timeout | None
+    timeout: Any  # на каждый запрос: заданный таймаут или httpx.USE_CLIENT_DEFAULT
     max_retries: int
     max_retry_wait: float
 
@@ -41,7 +61,7 @@ class Settings:
 def resolve_settings(
     api_key: str | None,
     base_url: str | None,
-    timeout: float | httpx.Timeout | None,
+    timeout: Timeout | NotGiven,
     max_retries: int,
     max_retry_wait: float,
 ) -> Settings:
@@ -53,7 +73,13 @@ def resolve_settings(
     if max_retries < 0:
         raise ValueError("max_retries must be 0 or more")
     base = (base_url or os.environ.get("QAIDA_API_BASE") or DEFAULT_BASE_URL).rstrip("/")
-    return Settings(key, base, timeout, max_retries, max_retry_wait)
+    per_request = httpx.USE_CLIENT_DEFAULT if isinstance(timeout, NotGiven) else timeout
+    return Settings(key, base, per_request, max_retries, max_retry_wait)
+
+
+def own_client_timeout(timeout: Timeout | NotGiven) -> Timeout:
+    """Timeout for an HTTP client the library opens itself."""
+    return DEFAULT_TIMEOUT if isinstance(timeout, NotGiven) else timeout
 
 
 def request_headers(settings: Settings, version: str) -> dict[str, str]:

@@ -6,6 +6,8 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
+import httpx
+
 from ._ratelimit import RateLimit, rate_limit_from_headers
 
 CABINET = "https://qaida.io/cabinet"
@@ -43,8 +45,19 @@ class APIStatusError(QaidaError):
         self.request_id = request_id
         self.rate_limit = rate_limit
         self.retry_after = retry_after
-        self.headers = dict(headers or {})
+        self.headers = httpx.Headers(headers or {})
         super().__init__(self._message())
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        # Ошибка переживает pickle (ProcessPoolExecutor, сохраненный BatchResult) вместе с полями.
+        state = {
+            "errors": self.errors,
+            "request_id": self.request_id,
+            "rate_limit": self.rate_limit,
+            "retry_after": self.retry_after,
+            "headers": dict(self.headers.multi_items()),
+        }
+        return _restore, (type(self), self.status_code, self.detail, state)
 
     def _message(self) -> str:
         message = f"Qaida API {self.status_code}"
@@ -110,12 +123,21 @@ def _detail(body: bytes) -> tuple[str | None, list[dict[str, Any]]]:
         return (text[:200] or None), []
     detail = payload.get("detail") if isinstance(payload, dict) else None
     if isinstance(detail, list):
-        errors = [item for item in detail if isinstance(item, dict)]
+        # Только loc, msg и type: поле input у pydantic может нести сам адрес.
+        errors = [
+            {key: item[key] for key in ("type", "loc", "msg") if key in item}
+            for item in detail
+            if isinstance(item, dict)
+        ]
         text = "; ".join(
             ".".join(str(part) for part in item.get("loc", [])) + ": " + str(item.get("msg", "")) for item in errors
         )
         return (text or None), errors
     return (str(detail) if detail is not None else None), []
+
+
+def _restore(cls: type[APIStatusError], status: int, detail: str | None, state: dict[str, Any]) -> APIStatusError:
+    return cls(status, detail, **state)
 
 
 def error_from_response(status: int, headers: Mapping[str, str], body: bytes) -> APIStatusError:

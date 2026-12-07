@@ -89,7 +89,7 @@ if not result.complete:
     print("Stopped:", result.error)
 ```
 
-`parse_many` cuts the list into batches of 100 for `/parse/batch` and keeps the order. Batches need a separate right, enabled on request at qaida@tenzor-ai.com. Without it the library parses the addresses one by one and gives the same answers. Batch parsing does not search a street across the country, like `parse(..., extended=False)`, so pass a known city in `scope`. When the quota runs out, `complete` is `False`: what was parsed is kept, and the remaining addresses carry the reason in `error`.
+`parse_many` cuts the list into batches of 100 for `/parse/batch` and keeps the order; by default each address gets one candidate. Batches need a separate right, enabled on request at qaida@tenzor-ai.com. Without it the library parses the addresses one by one and gives the same answers. Batch parsing does not search a street across the country, like `parse(..., extended=False)`, so pass a known city in `scope`. When the quota runs out or the request itself is wrong (an unknown `scope`, for example), `complete` is `False`: what was parsed is kept, and the remaining addresses carry the reason in `error`.
 
 ## Errors and retries
 
@@ -153,6 +153,7 @@ asyncio.run(main())
 `Qaida(api_key=None, *, base_url=None, timeout=10.0, max_retries=2, max_retry_wait=30.0, http_client=None)`
 
 - `base_url` defaults to `QAIDA_API_BASE`, then `https://api.qaida.io`.
+- `timeout` is 10 seconds per request. With your own `http_client` its timeout applies unless you pass `timeout`.
 - `http_client` is your own `httpx.Client`, for example with a proxy; the library does not close it.
 - The log goes to the `qaida` logger of the standard `logging` module: method, path, status, time and `request_id`. The key and addresses never reach the log.
 

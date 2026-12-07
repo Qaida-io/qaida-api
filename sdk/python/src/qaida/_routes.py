@@ -144,6 +144,8 @@ def build_batch(
     exclude: ExcludeArg = None,
     units: bool | None = None,
 ) -> RequestSpec:
+    if isinstance(addresses, str):
+        raise TypeError("addresses must be a list of strings, not one string")
     addresses = list(addresses)
     if not 1 <= len(addresses) <= MAX_BATCH:
         raise ValueError(f"parse_batch takes 1 to {MAX_BATCH} addresses, got {len(addresses)}; use parse_many")

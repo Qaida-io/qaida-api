@@ -76,8 +76,11 @@ def test_403_switches_to_single_parse() -> None:
     assert [r.url.path for r in api.requests] == ["/parse/batch", "/parse", "/parse", "/parse"]
 
 
+Q_PROBLEM = [{"type": "string_too_long", "loc": ["query", "q"], "msg": "String should have at most 200 characters"}]
+
+
 def test_single_mode_422_is_item_error() -> None:
-    api = Api(error(403), echo_parse, error(422, "bad"), echo_parse)
+    api = Api(error(403), echo_parse, error(422, Q_PROBLEM), echo_parse)
     result = api.client().parse_many(["а 1", "б 2", "в 3"])
     assert result.complete is True
     assert result.items[0].error is None and result.items[2].error is None
@@ -131,3 +134,36 @@ def test_scope_and_meta_from_responses() -> None:
     assert result.scope is not None and result.scope.kato == 750000000
     assert result.request_id == "req-7"
     assert result.rate_limit is not None and result.rate_limit.remaining == 3
+
+
+def test_single_mode_defaults_to_one_candidate() -> None:
+    api = Api(error(403), echo_parse)
+    api.client().parse_many(["а 1"])
+    assert api.requests[1].url.params["top_k"] == "1"  # как у /parse/batch, где по умолчанию один кандидат
+
+
+def test_single_mode_request_level_422_stops_run() -> None:
+    scope_problem = [{"type": "value_error", "loc": ["query", "scope"], "msg": "unknown scope"}]
+    api = Api(error(403), error(422, scope_problem))
+    result = api.client().parse_many(["а 1", "б 2", "в 3"], scope="нигде")
+    assert result.complete is False and isinstance(result.error, qaida.InvalidRequestError)
+    assert all(item.error is result.error for item in result)
+    assert len(api.requests) == 2
+
+
+def test_string_instead_of_list_is_rejected() -> None:
+    client = Api().client()
+    with pytest.raises(TypeError, match="list"):
+        client.parse_many("алматы абая 1")
+    with pytest.raises(TypeError, match="list"):
+        client.parse_batch("алматы абая 1")
+
+
+def test_batch_result_pickles() -> None:
+    import pickle
+
+    api = Api(echo_batch, error(429, "Rate limit exceeded", **{"Retry-After": "3600"}))
+    result = api.client().parse_many([f"адрес {i}" for i in range(101)])
+    copy = pickle.loads(pickle.dumps(result))
+    assert copy.complete is False and isinstance(copy.error, qaida.RateLimitError)
+    assert copy.error.retry_after == 3600.0 and copy.items[0].best is not None
