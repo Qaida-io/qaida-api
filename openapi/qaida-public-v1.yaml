@@ -33,7 +33,9 @@ info:
 
     Частота запросов ограничивается на учетную запись, а не на IP-адрес: все ваши серверы и все пользователи вашего сервиса расходуют один запас. Разбор (`/parse`, `/parse/extended`, уровневые ручки, `/lookup`, `/nearby`), подсказки (все `/suggest*`) и пакетная обработка считаются отдельно. По умолчанию разбор — 2 запроса в секунду со всплеском до 10, подсказки — 5 в секунду со всплеском до 20. После регистрации действуют еще суточные лимиты, их числа — в кабинете. Лимиты и их увеличение — по запросу на qaida@tenzor-ai.com.
 
-    Когда запас исчерпан, сервер отвечает `429` с заголовком `Retry-After` — через сколько секунд можно повторить. При перегрузке сервер сразу отвечает `503` с `Retry-After: 1`, а не держит запрос в очереди. Повторять имеет смысл только `429` и `503`: остальные коды при повторе вернутся без изменений. Ставьте таймаут около 5 секунд. Тело запроса — не больше 256 КБ.
+    Сколько осталось, видно по заголовкам ответа `RateLimit-Policy` и `RateLimit` (черновик IETF draft-ietf-httpapi-ratelimit-headers). `RateLimit-Policy: parse-day;q=200;w=86400` — лимит `parse-day`: 200 запросов (`q`) за 86 400 секунд (`w`). `RateLimit: parse-day;a=187;w=41400` — по нему доступно еще 187 запросов (`a`), и ближайшие 41 400 секунд (`w`) больше не станет. На запрос может действовать несколько лимитов, в ответе — тот, по которому осталось меньше всего. Имена лимитов: `parse-day` и `suggest-day` — суточные лимиты аккаунта; `parse-package` и `suggest-package` — оплаченный пакет (`w` в `RateLimit` — секунд до конца пакета, у бессрочного пакета `w` нет); `parse-burst`, `suggest-burst`, `batch-burst` — частота запросов аккаунта; `ip-burst` — запросы с одного IP-адреса с неверным ключом; в демо — `demo-parse-burst` (5 запросов сразу, затем 1 в 2 секунды), `demo-parse-hour` (120 в час), `demo-suggest-burst` (10 сразу, затем 2 в секунду), `demo-suggest-hour` (600 в час). Нет заголовков — на запрос не действует лимит, о котором сообщает сервис. Список имен может пополняться: незнакомое имя читайте так же.
+
+    Когда запас исчерпан, сервер отвечает `429` с заголовком `Retry-After` — через сколько секунд можно повторить; он главнее `w` из `RateLimit`. При перегрузке сервер сразу отвечает `503` с `Retry-After: 1`, а не держит запрос в очереди. Повторять имеет смысл только `429` и `503`: остальные коды при повторе вернутся без изменений. Ставьте таймаут около 5 секунд. Тело запроса — не больше 256 КБ.
 
     ## Ошибки
 
@@ -49,6 +51,10 @@ info:
     | 422 | Параметр вне допустимого диапазона, не передан обязательный, не распознан `scope` или значение `include` и `exclude`; в `/parse/batch` — больше 100 адресов |
     | 429 | Исчерпан лимит запросов |
     | 503 | Сервер перегружен или проверка ключа временно недоступна |
+
+    ## Номер запроса
+
+    В каждом ответе, в том числе с ошибкой, есть заголовок `X-Request-Id`. Можно прислать свой: 1–64 знака из латинских букв, цифр и `.`, `_`, `-` — тогда он и вернется; иначе сервис поставит свой из 32 шестнадцатеричных знаков. Пишите этот номер в поддержку, когда спрашиваете о конкретном запросе: по нему запрос находят в журнале.
 
     ## Поля по дополнительному доступу
 
@@ -208,6 +214,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -373,6 +386,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -474,6 +494,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -581,6 +608,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -620,6 +654,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -699,6 +740,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -806,6 +854,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -887,6 +942,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -941,6 +1003,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -1018,6 +1087,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -1072,6 +1148,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -1157,6 +1240,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -1324,6 +1414,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -1451,6 +1548,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -1585,6 +1689,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -1669,6 +1780,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -1857,6 +1975,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -1917,6 +2042,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -2037,6 +2169,13 @@ paths:
       responses:
         '200':
           description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
           content:
             application/json:
               schema:
@@ -2172,9 +2311,36 @@ components:
       name: X-Api-Key
       description: 'Персональный ключ, 48 символов: цифры и строчные латинские буквы a–f. Ровно один заголовок; в параметрах
         URL ключ не принимается. Выдается в кабинете на https://qaida.io после регистрации.'
+  headers:
+    X-Request-Id:
+      description: 'Номер запроса: присланный клиентом `X-Request-Id` (1–64 знака: латинские буквы, цифры, `.`, `_`, `-`)
+        или номер сервиса из 32 шестнадцатеричных знаков. Есть в каждом ответе. Сообщайте его в поддержку.'
+      schema:
+        type: string
+        pattern: ^[A-Za-z0-9._-]{1,64}$
+      example: 3f2b8c0e9a4d4e1b8f6a2c7d5e9b1a04
+    RateLimit-Policy:
+      description: 'Лимит, по которому для этого запроса осталось меньше всего: `имя;q=квота;w=окно в секундах` (черновик
+        IETF draft-ietf-httpapi-ratelimit-headers). Нет заголовка — лимит, о котором сообщает сервис, на запрос не действует.'
+      schema:
+        type: string
+      example: parse-day;q=200;w=86400
+    RateLimit:
+      description: 'Остаток по тому же лимиту: `имя;a=доступно;w=секунд` — сколько запросов еще можно и сколько секунд больше
+        не станет. На ответе `429` главнее `Retry-After`.'
+      schema:
+        type: string
+      example: parse-day;a=187;w=41400
   responses:
     Unauthorized:
       description: Нет ключа, неверный формат ключа или ключ отозван. Проверьте заголовок `X-Api-Key`.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+        RateLimit-Policy:
+          $ref: '#/components/headers/RateLimit-Policy'
+        RateLimit:
+          $ref: '#/components/headers/RateLimit'
       content:
         application/json:
           schema: &id001
@@ -2183,6 +2349,13 @@ components:
             detail: Missing or invalid API key
     BatchForbidden:
       description: У аккаунта нет права на пакетную обработку. Право включается по запросу на qaida@tenzor-ai.com.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+        RateLimit-Policy:
+          $ref: '#/components/headers/RateLimit-Policy'
+        RateLimit:
+          $ref: '#/components/headers/RateLimit'
       content:
         application/json:
           schema: *id001
@@ -2190,6 +2363,13 @@ components:
             detail: Batch access is not enabled for this account
     NotFound:
       description: Кода нет в реестре или здание с этим кодом не привязано к улице. Повторять запрос не нужно.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+        RateLimit-Policy:
+          $ref: '#/components/headers/RateLimit-Policy'
+        RateLimit:
+          $ref: '#/components/headers/RateLimit'
       content:
         application/json:
           schema: *id001
@@ -2206,6 +2386,13 @@ components:
       description: Параметр вне допустимого диапазона, не передан обязательный, не распознан `scope` или значение `include`/`exclude`,
         строка `/lookup` не похожа на код, в `/parse/batch` больше 100 адресов. Для ошибок в параметрах `detail` — список,
         в остальных случаях — строка.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+        RateLimit-Policy:
+          $ref: '#/components/headers/RateLimit-Policy'
+        RateLimit:
+          $ref: '#/components/headers/RateLimit'
       content:
         application/json:
           schema: *id001
@@ -2236,6 +2423,12 @@ components:
           schema:
             type: integer
             minimum: 1
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+        RateLimit-Policy:
+          $ref: '#/components/headers/RateLimit-Policy'
+        RateLimit:
+          $ref: '#/components/headers/RateLimit'
       content:
         application/json:
           schema: *id001
@@ -2250,6 +2443,12 @@ components:
           schema:
             type: integer
             minimum: 1
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+        RateLimit-Policy:
+          $ref: '#/components/headers/RateLimit-Policy'
+        RateLimit:
+          $ref: '#/components/headers/RateLimit'
       content:
         application/json:
           schema: *id001

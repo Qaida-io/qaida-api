@@ -8,7 +8,7 @@
       "identifier": "MIT"
     },
     "summary": "Разбор адреса, подсказки, поиск по коду и по координате",
-    "description": "HTTP-API стандартизации адресов Казахстана. Принимает адрес в свободной форме на русском или казахском — с опечатками, сокращениями и лишними словами — и возвращает иерархию «область → город → улица → здание» с кодами КАТО, РКО и РКА, почтовыми индексами и координатами из государственного адресного регистра. Справочники целиком лежат в памяти, внешних запросов при разборе нет.\n\nВ описании только публичные ручки: разбор (`/parse*`), подсказки (`/suggest*`), поиск по коду и по координате (`/lookup`, `/nearby`) и открытое демо (`/demo/*`). Кабинет, карта на сайте и служебные ручки сюда не входят. Полная документация: https://qaida.io/docs. Условия использования: https://qaida.io/terms.\n\n## Ключ доступа\n\nКаждый запрос, кроме `/demo/*`, несет персональный ключ в заголовке `X-Api-Key`. Ключ — 48 символов: цифры и строчные латинские буквы a–f. Заголовок должен быть ровно один; в параметрах URL ключ не принимается. Нет ключа, он неверен или отозван — ответ `401`.\n\nКлюч выдается в кабинете на https://qaida.io после регистрации; дополнительные ключи — по запросу на qaida@tenzor-ai.com. Ключ секретный: вызывайте API со своего сервера, а не из браузера. Если адрес вводят пользователи вашего приложения, проксируйте запросы через свой сервер. Для карты и поля адреса на странице сайта есть отдельный браузерный ключ, он в это описание не входит.\n\nДля `POST /parse/batch` нужно еще отдельное право. Без него ответ `403`. Право включается по запросу на qaida@tenzor-ai.com.\n\n## Формат\n\nПараметры GET-запросов передаются в строке запроса, в UTF-8 с URL-кодированием: кириллицу кодируйте (в curl — `--data-urlencode`, в HTTP-библиотеках — передачей параметров словарем). Тело POST — JSON с заголовком `Content-Type: application/json`. Ответ — JSON в UTF-8, `Cache-Control: no-store`. Строка адреса — от 1 до 200 символов.\n\nПустой `results` или `suggestions` — нормальный ответ `200`: адрес не найден. Ошибкой он не считается.\n\n`point` — пара `[lon, lat]`: долгота первой, как в GeoJSON. Если координаты нет, приходит `[null, null]`. Координаты хранятся с точностью около метра: цифры дальше пятого знака после запятой — шум хранения.\n\nКоды реестра приходят числами JSON: КАТО — 9 цифр, РКО — 13, РКА — 15. Все они меньше 2^53 и безопасно читаются в JavaScript, но хранить их лучше строками или 64-битными целыми.\n\n## Лимиты\n\nЧастота запросов ограничивается на учетную запись, а не на IP-адрес: все ваши серверы и все пользователи вашего сервиса расходуют один запас. Разбор (`/parse`, `/parse/extended`, уровневые ручки, `/lookup`, `/nearby`), подсказки (все `/suggest*`) и пакетная обработка считаются отдельно. По умолчанию разбор — 2 запроса в секунду со всплеском до 10, подсказки — 5 в секунду со всплеском до 20. После регистрации действуют еще суточные лимиты, их числа — в кабинете. Лимиты и их увеличение — по запросу на qaida@tenzor-ai.com.\n\nКогда запас исчерпан, сервер отвечает `429` с заголовком `Retry-After` — через сколько секунд можно повторить. При перегрузке сервер сразу отвечает `503` с `Retry-After: 1`, а не держит запрос в очереди. Повторять имеет смысл только `429` и `503`: остальные коды при повторе вернутся без изменений. Ставьте таймаут около 5 секунд. Тело запроса — не больше 256 КБ.\n\n## Ошибки\n\nТело ошибки — объект с полем `detail`. Обычно это строка. Для ошибок в параметрах запроса (`422`) `detail` — список, где каждый элемент указывает поле (`loc`) и причину (`msg`).\n\n| Код | Когда |\n| --- | --- |\n| 401 | Нет ключа, неверный формат ключа, ключ отозван |\n| 403 | `/parse/batch` без права на пакетную обработку |\n| 404 | `/lookup`: кода нет в реестре или здание не привязано к улице |\n| 408 | Тело POST-запроса не пришло за 5 секунд |\n| 413 | Тело запроса больше 256 КБ |\n| 422 | Параметр вне допустимого диапазона, не передан обязательный, не распознан `scope` или значение `include` и `exclude`; в `/parse/batch` — больше 100 адресов |\n| 429 | Исчерпан лимит запросов |\n| 503 | Сервер перегружен или проверка ключа временно недоступна |\n\n## Поля по дополнительному доступу\n\nСостав полей ответа зависит от аккаунта. По п. 3.6 Условий использования API на бесплатном доступе Qaida вправе скрывать часть полей ответа или отдавать их в сокращенном виде; полный состав ответа доступен на платных пакетах. Доступ к ним открывается аккаунту по запросу на qaida@tenzor-ai.com. Без доступа ключ поля остается в ответе, а значение приходит строкой `\"*****\"` — в том числе вместо `null`: клиент видит «закрыто», а не «нет данных».\n\nЗакрыты семь полей:\n\n- `cadastre_number` — кадастровый номер здания;\n- `land_cadastre_number` — кадастровый номер земельного участка, на котором стоит здание;\n- `floors` — этажность (при `include=building_info`);\n- `flats_count` — число квартир и комнат в здании (при `include=building_info`);\n- `non_residential_count` — число нежилых помещений в здании (при `include=building_info`);\n- `market` — цены продажи и аренды за м² (при `include=prices`): вместо объекта приходит строка `\"*****\"`;\n- РКА квартиры `rca` (при `include=apartment`).\n\nПринимайте `\"*****\"` на месте любого из этих полей. Перечень закрытых полей и состав открытых могут меняться: о сокращении бесплатного доступа, об отключении ручки или поля Qaida сообщает письмом на почту аккаунта не позже чем за 14 дней (п. 3.4 Условий).\n\n## Публичное демо\n\nРучки `/demo/*` работают без ключа и обслуживают песочницу на https://qaida.io. Они ограничены по IP, отдают сокращенный ответ (без блока `match`; РКА и кадастровые номера — `\"*****\"`; внутренние идентификаторы `uid` — `null`; цены `market` и атрибуты дома `year_built`, `floors`, `flats_count`, `non_residential_count`, `complex_name` в демо открыты) и по п. 3.5 Условий предназначены только для ознакомления: встраивать их в свои продукты нельзя.\n",
+    "description": "HTTP-API стандартизации адресов Казахстана. Принимает адрес в свободной форме на русском или казахском — с опечатками, сокращениями и лишними словами — и возвращает иерархию «область → город → улица → здание» с кодами КАТО, РКО и РКА, почтовыми индексами и координатами из государственного адресного регистра. Справочники целиком лежат в памяти, внешних запросов при разборе нет.\n\nВ описании только публичные ручки: разбор (`/parse*`), подсказки (`/suggest*`), поиск по коду и по координате (`/lookup`, `/nearby`) и открытое демо (`/demo/*`). Кабинет, карта на сайте и служебные ручки сюда не входят. Полная документация: https://qaida.io/docs. Условия использования: https://qaida.io/terms.\n\n## Ключ доступа\n\nКаждый запрос, кроме `/demo/*`, несет персональный ключ в заголовке `X-Api-Key`. Ключ — 48 символов: цифры и строчные латинские буквы a–f. Заголовок должен быть ровно один; в параметрах URL ключ не принимается. Нет ключа, он неверен или отозван — ответ `401`.\n\nКлюч выдается в кабинете на https://qaida.io после регистрации; дополнительные ключи — по запросу на qaida@tenzor-ai.com. Ключ секретный: вызывайте API со своего сервера, а не из браузера. Если адрес вводят пользователи вашего приложения, проксируйте запросы через свой сервер. Для карты и поля адреса на странице сайта есть отдельный браузерный ключ, он в это описание не входит.\n\nДля `POST /parse/batch` нужно еще отдельное право. Без него ответ `403`. Право включается по запросу на qaida@tenzor-ai.com.\n\n## Формат\n\nПараметры GET-запросов передаются в строке запроса, в UTF-8 с URL-кодированием: кириллицу кодируйте (в curl — `--data-urlencode`, в HTTP-библиотеках — передачей параметров словарем). Тело POST — JSON с заголовком `Content-Type: application/json`. Ответ — JSON в UTF-8, `Cache-Control: no-store`. Строка адреса — от 1 до 200 символов.\n\nПустой `results` или `suggestions` — нормальный ответ `200`: адрес не найден. Ошибкой он не считается.\n\n`point` — пара `[lon, lat]`: долгота первой, как в GeoJSON. Если координаты нет, приходит `[null, null]`. Координаты хранятся с точностью около метра: цифры дальше пятого знака после запятой — шум хранения.\n\nКоды реестра приходят числами JSON: КАТО — 9 цифр, РКО — 13, РКА — 15. Все они меньше 2^53 и безопасно читаются в JavaScript, но хранить их лучше строками или 64-битными целыми.\n\n## Лимиты\n\nЧастота запросов ограничивается на учетную запись, а не на IP-адрес: все ваши серверы и все пользователи вашего сервиса расходуют один запас. Разбор (`/parse`, `/parse/extended`, уровневые ручки, `/lookup`, `/nearby`), подсказки (все `/suggest*`) и пакетная обработка считаются отдельно. По умолчанию разбор — 2 запроса в секунду со всплеском до 10, подсказки — 5 в секунду со всплеском до 20. После регистрации действуют еще суточные лимиты, их числа — в кабинете. Лимиты и их увеличение — по запросу на qaida@tenzor-ai.com.\n\nСколько осталось, видно по заголовкам ответа `RateLimit-Policy` и `RateLimit` (черновик IETF draft-ietf-httpapi-ratelimit-headers). `RateLimit-Policy: parse-day;q=200;w=86400` — лимит `parse-day`: 200 запросов (`q`) за 86 400 секунд (`w`). `RateLimit: parse-day;a=187;w=41400` — по нему доступно еще 187 запросов (`a`), и ближайшие 41 400 секунд (`w`) больше не станет. На запрос может действовать несколько лимитов, в ответе — тот, по которому осталось меньше всего. Имена лимитов: `parse-day` и `suggest-day` — суточные лимиты аккаунта; `parse-package` и `suggest-package` — оплаченный пакет (`w` в `RateLimit` — секунд до конца пакета, у бессрочного пакета `w` нет); `parse-burst`, `suggest-burst`, `batch-burst` — частота запросов аккаунта; `ip-burst` — запросы с одного IP-адреса с неверным ключом; в демо — `demo-parse-burst` (5 запросов сразу, затем 1 в 2 секунды), `demo-parse-hour` (120 в час), `demo-suggest-burst` (10 сразу, затем 2 в секунду), `demo-suggest-hour` (600 в час). Нет заголовков — на запрос не действует лимит, о котором сообщает сервис. Список имен может пополняться: незнакомое имя читайте так же.\n\nКогда запас исчерпан, сервер отвечает `429` с заголовком `Retry-After` — через сколько секунд можно повторить; он главнее `w` из `RateLimit`. При перегрузке сервер сразу отвечает `503` с `Retry-After: 1`, а не держит запрос в очереди. Повторять имеет смысл только `429` и `503`: остальные коды при повторе вернутся без изменений. Ставьте таймаут около 5 секунд. Тело запроса — не больше 256 КБ.\n\n## Ошибки\n\nТело ошибки — объект с полем `detail`. Обычно это строка. Для ошибок в параметрах запроса (`422`) `detail` — список, где каждый элемент указывает поле (`loc`) и причину (`msg`).\n\n| Код | Когда |\n| --- | --- |\n| 401 | Нет ключа, неверный формат ключа, ключ отозван |\n| 403 | `/parse/batch` без права на пакетную обработку |\n| 404 | `/lookup`: кода нет в реестре или здание не привязано к улице |\n| 408 | Тело POST-запроса не пришло за 5 секунд |\n| 413 | Тело запроса больше 256 КБ |\n| 422 | Параметр вне допустимого диапазона, не передан обязательный, не распознан `scope` или значение `include` и `exclude`; в `/parse/batch` — больше 100 адресов |\n| 429 | Исчерпан лимит запросов |\n| 503 | Сервер перегружен или проверка ключа временно недоступна |\n\n## Номер запроса\n\nВ каждом ответе, в том числе с ошибкой, есть заголовок `X-Request-Id`. Можно прислать свой: 1–64 знака из латинских букв, цифр и `.`, `_`, `-` — тогда он и вернется; иначе сервис поставит свой из 32 шестнадцатеричных знаков. Пишите этот номер в поддержку, когда спрашиваете о конкретном запросе: по нему запрос находят в журнале.\n\n## Поля по дополнительному доступу\n\nСостав полей ответа зависит от аккаунта. По п. 3.6 Условий использования API на бесплатном доступе Qaida вправе скрывать часть полей ответа или отдавать их в сокращенном виде; полный состав ответа доступен на платных пакетах. Доступ к ним открывается аккаунту по запросу на qaida@tenzor-ai.com. Без доступа ключ поля остается в ответе, а значение приходит строкой `\"*****\"` — в том числе вместо `null`: клиент видит «закрыто», а не «нет данных».\n\nЗакрыты семь полей:\n\n- `cadastre_number` — кадастровый номер здания;\n- `land_cadastre_number` — кадастровый номер земельного участка, на котором стоит здание;\n- `floors` — этажность (при `include=building_info`);\n- `flats_count` — число квартир и комнат в здании (при `include=building_info`);\n- `non_residential_count` — число нежилых помещений в здании (при `include=building_info`);\n- `market` — цены продажи и аренды за м² (при `include=prices`): вместо объекта приходит строка `\"*****\"`;\n- РКА квартиры `rca` (при `include=apartment`).\n\nПринимайте `\"*****\"` на месте любого из этих полей. Перечень закрытых полей и состав открытых могут меняться: о сокращении бесплатного доступа, об отключении ручки или поля Qaida сообщает письмом на почту аккаунта не позже чем за 14 дней (п. 3.4 Условий).\n\n## Публичное демо\n\nРучки `/demo/*` работают без ключа и обслуживают песочницу на https://qaida.io. Они ограничены по IP, отдают сокращенный ответ (без блока `match`; РКА и кадастровые номера — `\"*****\"`; внутренние идентификаторы `uid` — `null`; цены `market` и атрибуты дома `year_built`, `floors`, `flats_count`, `non_residential_count`, `complex_name` в демо открыты) и по п. 3.5 Условий предназначены только для ознакомления: встраивать их в свои продукты нельзя.\n",
     "contact": {
       "name": "Qaida",
       "url": "https://qaida.io",
@@ -168,6 +168,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -367,6 +378,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -490,6 +512,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -611,6 +644,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -662,6 +706,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -755,6 +810,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -882,6 +948,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -991,6 +1068,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1063,6 +1151,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1158,6 +1257,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1228,6 +1338,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1327,6 +1448,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1534,6 +1666,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1687,6 +1830,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1848,6 +2002,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1953,6 +2118,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2189,6 +2365,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2268,6 +2455,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2428,6 +2626,17 @@
         "responses": {
           "200": {
             "description": "Успешный ответ.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2606,9 +2815,44 @@
         "description": "Персональный ключ, 48 символов: цифры и строчные латинские буквы a–f. Ровно один заголовок; в параметрах URL ключ не принимается. Выдается в кабинете на https://qaida.io после регистрации."
       }
     },
+    "headers": {
+      "X-Request-Id": {
+        "description": "Номер запроса: присланный клиентом `X-Request-Id` (1–64 знака: латинские буквы, цифры, `.`, `_`, `-`) или номер сервиса из 32 шестнадцатеричных знаков. Есть в каждом ответе. Сообщайте его в поддержку.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,64}$"
+        },
+        "example": "3f2b8c0e9a4d4e1b8f6a2c7d5e9b1a04"
+      },
+      "RateLimit-Policy": {
+        "description": "Лимит, по которому для этого запроса осталось меньше всего: `имя;q=квота;w=окно в секундах` (черновик IETF draft-ietf-httpapi-ratelimit-headers). Нет заголовка — лимит, о котором сообщает сервис, на запрос не действует.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "parse-day;q=200;w=86400"
+      },
+      "RateLimit": {
+        "description": "Остаток по тому же лимиту: `имя;a=доступно;w=секунд` — сколько запросов еще можно и сколько секунд больше не станет. На ответе `429` главнее `Retry-After`.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "parse-day;a=187;w=41400"
+      }
+    },
     "responses": {
       "Unauthorized": {
         "description": "Нет ключа, неверный формат ключа или ключ отозван. Проверьте заголовок `X-Api-Key`.",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
+          },
+          "RateLimit-Policy": {
+            "$ref": "#/components/headers/RateLimit-Policy"
+          },
+          "RateLimit": {
+            "$ref": "#/components/headers/RateLimit"
+          }
+        },
         "content": {
           "application/json": {
             "schema": {
@@ -2622,6 +2866,17 @@
       },
       "BatchForbidden": {
         "description": "У аккаунта нет права на пакетную обработку. Право включается по запросу на qaida@tenzor-ai.com.",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
+          },
+          "RateLimit-Policy": {
+            "$ref": "#/components/headers/RateLimit-Policy"
+          },
+          "RateLimit": {
+            "$ref": "#/components/headers/RateLimit"
+          }
+        },
         "content": {
           "application/json": {
             "schema": {
@@ -2635,6 +2890,17 @@
       },
       "NotFound": {
         "description": "Кода нет в реестре или здание с этим кодом не привязано к улице. Повторять запрос не нужно.",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
+          },
+          "RateLimit-Policy": {
+            "$ref": "#/components/headers/RateLimit-Policy"
+          },
+          "RateLimit": {
+            "$ref": "#/components/headers/RateLimit"
+          }
+        },
         "content": {
           "application/json": {
             "schema": {
@@ -2659,6 +2925,17 @@
       },
       "Invalid": {
         "description": "Параметр вне допустимого диапазона, не передан обязательный, не распознан `scope` или значение `include`/`exclude`, строка `/lookup` не похожа на код, в `/parse/batch` больше 100 адресов. Для ошибок в параметрах `detail` — список, в остальных случаях — строка.",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
+          },
+          "RateLimit-Policy": {
+            "$ref": "#/components/headers/RateLimit-Policy"
+          },
+          "RateLimit": {
+            "$ref": "#/components/headers/RateLimit"
+          }
+        },
         "content": {
           "application/json": {
             "schema": {
@@ -2705,6 +2982,15 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
+          },
+          "RateLimit-Policy": {
+            "$ref": "#/components/headers/RateLimit-Policy"
+          },
+          "RateLimit": {
+            "$ref": "#/components/headers/RateLimit"
           }
         },
         "content": {
@@ -2727,6 +3013,15 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
+          },
+          "RateLimit-Policy": {
+            "$ref": "#/components/headers/RateLimit-Policy"
+          },
+          "RateLimit": {
+            "$ref": "#/components/headers/RateLimit"
           }
         },
         "content": {
