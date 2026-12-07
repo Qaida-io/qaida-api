@@ -1,0 +1,109 @@
+name: publish-mcp
+
+# Выпуск MCP-сервера: тег mcp-vX.Y.Z → тесты → PyPI (qaida-mcp) → реестр MCP (io.github.Qaida-io/qaida-mcp).
+# Перед тегом поднимите версию в mcp/pyproject.toml и обе версии в mcp/server.json: workflow сверяет их с тегом.
+# PyPI принимает пакет по Trusted Publishing (без токена), реестр MCP — по OIDC GitHub Actions (без токена).
+
+on:
+  push:
+    tags: ['mcp-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Версии, тесты и сборка
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Тег, pyproject.toml и server.json называют одну версию
+        run: |
+          python - <<'EOF'
+          import json, os, tomllib
+          tag = os.environ["GITHUB_REF_NAME"].removeprefix("mcp-v")
+          project = tomllib.load(open("mcp/pyproject.toml", "rb"))["project"]["version"]
+          server = json.load(open("mcp/server.json"))
+          found = {"tag": tag, "pyproject.toml": project, "server.json version": server["version"],
+                   "server.json packages[0].version": server["packages"][0]["version"]}
+          print(found)
+          if len(set(found.values())) != 1:
+              raise SystemExit("::error::версии расходятся")
+          EOF
+      - name: Тесты MCP-сервера на локальной заглушке (к боевому API ни одного запроса)
+        run: |
+          pip install ./mcp "pytest>=8,<10"
+          python -m pytest -q -p no:cacheprovider mcp/tests
+      - name: Сборка wheel и sdist
+        run: |
+          pip install "build>=1.2,<2" "twine>=6,<7"
+          python -m build mcp --outdir dist
+          python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  pypi:
+    name: PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/qaida-mcp/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  registry:
+    name: Реестр MCP
+    needs: pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.23
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ждем, пока PyPI отдаст новую версию
+        run: |
+          version="${GITHUB_REF_NAME#mcp-v}"
+          for i in $(seq 1 30); do
+            if curl -fsS "https://pypi.org/pypi/qaida-mcp/$version/json" -o /dev/null; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::PyPI не отдает qaida-mcp $version через 5 минут"
+          exit 1
+      - name: Установка cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: mcp-publisher с проверкой подписи
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+      - name: Публикация в реестре MCP
+        working-directory: mcp
+        run: |
+          ../mcp-publisher login github-oidc
+          ../mcp-publisher publish
