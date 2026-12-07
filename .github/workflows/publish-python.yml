@@ -1,0 +1,63 @@
+name: publish-python
+
+# Выпуск Python-библиотеки: тег python-vX.Y.Z → тесты → PyPI (qaida).
+# Перед тегом поднимите версию в sdk/python/pyproject.toml: workflow сверяет ее с тегом.
+# PyPI принимает пакет по Trusted Publishing (без токена): издатель — этот репозиторий, publish-python.yml, окружение pypi.
+
+on:
+  push:
+    tags: ['python-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Версия, тесты и сборка
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Тег и pyproject.toml называют одну версию
+        run: |
+          python - <<'PY'
+          import os, tomllib
+          tag = os.environ["GITHUB_REF_NAME"].removeprefix("python-v")
+          project = tomllib.load(open("sdk/python/pyproject.toml", "rb"))["project"]["version"]
+          print({"tag": tag, "pyproject.toml": project})
+          if tag != project:
+              raise SystemExit("::error::версии расходятся")
+          PY
+      - name: Тесты на MockTransport и локальной заглушке (к боевому API ни одного запроса)
+        run: |
+          pip install ./sdk/python "pytest>=8,<10"
+          python -m pytest -q -p no:cacheprovider sdk/python/tests
+      - name: Сборка wheel и sdist
+        run: |
+          pip install "build>=1.2,<2" "twine>=7,<8"
+          python -m build sdk/python --outdir dist
+          python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  pypi:
+    name: PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/qaida/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
