@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError, version
 
+from ._client import Qaida
 from ._errors import (
     APIConnectionError,
     APIStatusError,
@@ -18,6 +19,27 @@ from ._errors import (
     ServiceUnavailableError,
 )
 from ._masked import MASKED, Masked
+from ._models import (
+    Address,
+    AdminUnit,
+    Apartment,
+    BatchItem,
+    BatchResponse,
+    BatchResult,
+    Building,
+    Correction,
+    GeoObject,
+    LookupResponse,
+    Market,
+    Match,
+    NearbyAddress,
+    NearbyResponse,
+    Node,
+    ParseResponse,
+    Scope,
+    Suggestion,
+    SuggestResponse,
+)
 from ._ratelimit import RateLimit
 
 try:
@@ -30,15 +52,35 @@ __all__ = [
     "APIConnectionError",
     "APIStatusError",
     "APITimeoutError",
+    "Address",
+    "AdminUnit",
+    "Apartment",
     "AuthenticationError",
+    "BatchItem",
+    "BatchResponse",
+    "BatchResult",
+    "Building",
+    "Correction",
+    "GeoObject",
     "InternalServerError",
     "InvalidRequestError",
+    "LookupResponse",
+    "Market",
     "Masked",
+    "Match",
+    "NearbyAddress",
+    "NearbyResponse",
+    "Node",
     "NotFoundError",
+    "ParseResponse",
     "PermissionDeniedError",
+    "Qaida",
     "QaidaError",
     "RateLimit",
     "RateLimitError",
+    "Scope",
     "ServiceUnavailableError",
+    "SuggestResponse",
+    "Suggestion",
     "__version__",
 ]
