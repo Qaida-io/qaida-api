@@ -1,6 +1,6 @@
 # qaida-mcp
 
-[Русский](README.md)
+[Русский](https://github.com/Qaida-io/qaida-api/blob/main/mcp/README.md)
 
 An MCP server that gives AI agents (Claude Code, Claude Desktop, Cursor, Gemini CLI and other MCP clients) access to
 the [Qaida](https://qaida.io) Kazakhstan address API over the Model Context Protocol (stdio).
@@ -8,7 +8,7 @@ the [Qaida](https://qaida.io) Kazakhstan address API over the Model Context Prot
 The server is a thin bridge over the HTTP API `https://api.qaida.io`: it keeps no reference data in memory and does
 not parse addresses itself, it only calls the API and returns JSON to the agent. API contract — the
 [OpenAPI description](https://api.qaida.io/openapi.json), documentation — <https://qaida.io/docs>, examples in curl,
-Python, JavaScript and PHP — in [this repository](../README.en.md).
+Python, JavaScript and PHP — in [this repository](https://github.com/Qaida-io/qaida-api/blob/main/README.en.md).
 
 ## Tools
 
@@ -122,5 +122,5 @@ uv run pytest -q
 ```
 
 The tests never call the production API. Some replace the HTTP client; others start the server over stdio and call
-every tool through the local API stub [`tools/stub_api.py`](../tools/stub_api.py). The stub answers 422 to any
+every tool through the local API stub [`tools/stub_api.py`](https://github.com/Qaida-io/qaida-api/blob/main/tools/stub_api.py). The stub answers 422 to any
 parameter that is not in the API description, so CI catches any drift between the tools and the description.

@@ -1,13 +1,15 @@
 # qaida-mcp
 
-[English](README.en.md)
+<!-- mcp-name: io.github.Qaida-io/qaida-mcp -->
+
+[English](https://github.com/Qaida-io/qaida-api/blob/main/mcp/README.en.md)
 
 MCP-сервер, который дает ИИ-агентам (Claude Code, Claude Desktop, Cursor, Gemini CLI и другим клиентам MCP)
 доступ к API адресов Казахстана [Qaida](https://qaida.io) по Model Context Protocol (stdio).
 
 Сервер — тонкий мост над HTTP-API `https://api.qaida.io`: справочников в памяти не держит и адреса сам не
 разбирает, только вызывает API и отдает агенту JSON. Контракт API — [описание OpenAPI](https://api.qaida.io/openapi.json),
-документация — <https://qaida.io/docs>, примеры на curl, Python, JavaScript и PHP — в [этом репозитории](../README.md).
+документация — <https://qaida.io/docs>, примеры на curl, Python, JavaScript и PHP — в [этом репозитории](https://github.com/Qaida-io/qaida-api/blob/main/README.md).
 
 ## Инструменты
 
@@ -120,5 +122,5 @@ uv run pytest -q
 ```
 
 К боевому API тесты не обращаются. Одни подменяют HTTP-клиент, другие запускают сервер по stdio и вызывают каждый
-инструмент через локальную заглушку API [`tools/stub_api.py`](../tools/stub_api.py). Заглушка отвечает 422 на любой
+инструмент через локальную заглушку API [`tools/stub_api.py`](https://github.com/Qaida-io/qaida-api/blob/main/tools/stub_api.py). Заглушка отвечает 422 на любой
 параметр, которого нет в описании API, поэтому расхождение инструментов с описанием ловится в CI.
