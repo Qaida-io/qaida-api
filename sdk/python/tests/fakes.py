@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from qaida import Qaida
+from qaida import AsyncQaida, Qaida
 
 Example = Callable[[str], dict[str, Any]]
 Reply = httpx.Response | Exception | Callable[[httpx.Request], httpx.Response]
@@ -46,3 +46,18 @@ def error(status: int, detail: Any = "boom", **headers: str) -> httpx.Response:
 
 
 EMPTY = {"query": "абая 1", "results": [], "scope": None, "scope_conflict": None, "search": None}
+
+
+class AsyncApi(Api):
+    """То же для AsyncQaida."""
+
+    def async_client(self, **kwargs: Any) -> AsyncQaida:
+        transport = httpx.MockTransport(self)
+        http = httpx.AsyncClient(transport=transport)
+        client = AsyncQaida("test-key", base_url="https://api.test", http_client=http, **kwargs)
+
+        async def sleep(delay: float) -> None:
+            self.slept.append(delay)
+
+        client._sleep = sleep
+        return client

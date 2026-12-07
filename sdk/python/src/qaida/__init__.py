@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError, version
 
+from ._async_client import AsyncQaida
 from ._client import Qaida
 from ._errors import (
     APIConnectionError,
@@ -55,6 +56,7 @@ __all__ = [
     "Address",
     "AdminUnit",
     "Apartment",
+    "AsyncQaida",
     "AuthenticationError",
     "BatchItem",
     "BatchResponse",
