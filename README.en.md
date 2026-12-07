@@ -18,6 +18,7 @@ This repository holds ready-to-run examples, two [recipes](#recipes), an [OpenAP
 | `recipes/` | Two complete recipes: cleaning a CSV of addresses, and an autocomplete form |
 | `tools/` | Repository checks (`check_repo.py`) and the Postman collection builder (`build_postman.py`) |
 | `mcp/` | MCP server for AI agents (Claude, Cursor and others): parse, suggest, lookup and nearby as tools; needs a key |
+| `sdk/python/` | Python library `qaida` (`pip install qaida`): every keyed endpoint, address fields right on the result, retries and batches of any size; [README](sdk/python/README.en.md) |
 
 ## Quick start (no key)
 

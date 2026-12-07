@@ -14,6 +14,11 @@
 - Выпуск по тегу `mcp-vX.Y.Z` (`.github/workflows/publish-mcp.yml`): тесты, пакет `qaida-mcp` в PyPI по Trusted Publishing и запись `io.github.Qaida-io/qaida-mcp` в реестре MCP (`mcp/server.json`) по OIDC GitHub Actions, без токенов в секретах.
 - `qaida-mcp` в PyPI (0.3.0, 0.3.1) и в реестре MCP; README ставит сервер командой `uvx qaida-mcp`.
 
+### Python-библиотека
+
+- Папка `sdk/python/`: библиотека `qaida` для Python 3.10+ — синхронный и асинхронный клиент ко всем ручкам с ключом, поля адреса прямо на результате, полный ответ и `pretty()`, `parse_many` для списков любой длины, ошибки по видам и повторы 429 и 503. Тесты в CI на Python 3.10 и 3.14 на `httpx.MockTransport` и локальной заглушке; таблица ручек библиотеки сверяется с описанием OpenAPI.
+- Выпуск по тегу `python-vX.Y.Z` (`.github/workflows/publish-python.yml`): тесты и пакет `qaida` в PyPI по Trusted Publishing.
+
 ### Проверки
 
 - Ежедневная проверка сверяет `openapi/qaida-public-v1.json` с опубликованными https://qaida.io/openapi.json и https://api.qaida.io/openapi.json и падает, если копии разошлись.
