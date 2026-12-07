@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from types import TracebackType
 from typing import Any
 
 import httpx
 
 from . import _base
-from ._errors import retry_after_seconds
-from ._models import BatchResponse, LookupResponse, NearbyResponse, ParseResponse, SuggestResponse
+from ._errors import InvalidRequestError, PermissionDeniedError, QaidaError, retry_after_seconds
+from ._many import ManyRun
+from ._models import BatchResponse, BatchResult, LookupResponse, NearbyResponse, ParseResponse, SuggestResponse
 from ._ratelimit import RateLimit, rate_limit_from_headers
 from ._routes import (
     ExcludeArg,
@@ -53,6 +54,7 @@ class Qaida:
         self._sleep: Callable[[float], None] = time.sleep
         self.rate_limit: RateLimit | None = None
         """The limit reported by the last answer that had one."""
+        self._batch_allowed: bool | None = None  # None — еще не знаем, есть ли у аккаунта право на пакеты
 
     def __repr__(self) -> str:
         return f"Qaida(base_url={self._settings.base_url!r})"
@@ -210,3 +212,64 @@ class Qaida:
         spec = build_batch(addresses, top_k=top_k, scope=scope, include=include, exclude=exclude, units=units)
         result: BatchResponse = self._call(spec, BatchResponse)
         return result
+
+    def parse_many(
+        self,
+        addresses: Iterable[str],
+        *,
+        chunk_size: int = 100,
+        top_k: int | None = None,
+        scope: str | None = None,
+        include: IncludeArg = None,
+        exclude: ExcludeArg = None,
+        units: bool | None = None,
+    ) -> BatchResult:
+        """Parse any number of addresses: in batches of ``chunk_size`` through ``/parse/batch``.
+
+        Returns one item per address, in order. An address that is empty or longer than 200 characters gets an
+        ``InvalidRequestError`` without a request. Without the batch right (403) the addresses go one by one through
+        ``parse(..., extended=False)``, so the answers are the same as in a batch. When the run cannot go on (bad key,
+        the quota is over, the API is unreachable), the result has ``complete=False`` and ``error``; parsed items are
+        kept and the rest carry that error.
+        """
+        run = ManyRun(addresses, chunk_size)
+        for chunk in run.chunks():
+            if self._batch_allowed is not False:
+                try:
+                    batch = [run.addresses[index] for index in chunk]
+                    response = self.parse_batch(
+                        batch, top_k=top_k, scope=scope, include=include, exclude=exclude, units=units
+                    )
+                except PermissionDeniedError as exc:
+                    if self._batch_allowed:  # право было и пропало — дальше не угадываем
+                        run.stop(exc)
+                        break
+                    self._batch_allowed = False
+                except QaidaError as exc:
+                    run.stop(exc)
+                    break
+                else:
+                    self._batch_allowed = True
+                    run.add_batch(chunk, response)
+                    continue
+            for index in chunk:
+                try:
+                    single = self.parse(
+                        run.addresses[index],
+                        top_k=top_k,
+                        scope=scope,
+                        extended=False,
+                        units=units,
+                        include=include,
+                        exclude=exclude,
+                    )
+                except InvalidRequestError as exc:
+                    run.fail(index, exc)
+                except QaidaError as exc:
+                    run.stop(exc)
+                    break
+                else:
+                    run.add_single(index, single)
+            if run.error is not None:
+                break
+        return run.result()
