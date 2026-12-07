@@ -1,6 +1,6 @@
 [project]
 name = "qaida-mcp"
-version = "0.3.0"
+version = "0.3.1"
 description = "MCP server exposing the Qaida Kazakhstan address API to AI agents"
 readme = "README.md"
 license = "MIT"
