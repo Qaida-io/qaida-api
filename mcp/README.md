@@ -34,11 +34,11 @@ MCP-сервер, который дает ИИ-агентам (Claude Code, Clau
 
 ## Быстрый старт
 
-Нужен [uv](https://docs.astral.sh/uv/). Клонировать репозиторий не обязательно: `uvx` ставит сервер прямо из GitHub.
+Нужен [uv](https://docs.astral.sh/uv/). `uvx` ставит сервер из [PyPI](https://pypi.org/project/qaida-mcp/), клонировать репозиторий не нужно.
 
 ```bash
 export QAIDA_API_KEY="ключ-из-кабинета"
-uvx --from "git+https://github.com/Qaida-io/qaida-api#subdirectory=mcp" qaida-mcp      # слушает stdio
+uvx qaida-mcp      # слушает stdio
 ```
 
 ## Ключ и расход запросов
@@ -73,8 +73,7 @@ uvx --from "git+https://github.com/Qaida-io/qaida-api#subdirectory=mcp" qaida-mc
 ### Claude Code
 
 ```bash
-claude mcp add qaida --env QAIDA_API_KEY="$QAIDA_API_KEY" -- \
-  uvx --from "git+https://github.com/Qaida-io/qaida-api#subdirectory=mcp" qaida-mcp
+claude mcp add qaida --env QAIDA_API_KEY="$QAIDA_API_KEY" -- uvx qaida-mcp
 ```
 
 ### Claude Desktop, Cursor, Gemini CLI и другие клиенты stdio
@@ -84,7 +83,7 @@ claude mcp add qaida --env QAIDA_API_KEY="$QAIDA_API_KEY" -- \
   "mcpServers": {
     "qaida": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/Qaida-io/qaida-api#subdirectory=mcp", "qaida-mcp"],
+      "args": ["qaida-mcp"],
       "env": { "QAIDA_API_KEY": "ключ-из-кабинета" }
     }
   }

@@ -33,12 +33,12 @@ parameters and the response shape right in the call. The tool descriptions are i
 
 ## Quick start
 
-You need [uv](https://docs.astral.sh/uv/). Cloning the repository is not required: `uvx` installs the server
-straight from GitHub.
+You need [uv](https://docs.astral.sh/uv/). `uvx` installs the server from [PyPI](https://pypi.org/project/qaida-mcp/), no need to
+clone the repository.
 
 ```bash
 export QAIDA_API_KEY="your-key-from-the-cabinet"
-uvx --from "git+https://github.com/Qaida-io/qaida-api#subdirectory=mcp" qaida-mcp      # serves stdio
+uvx qaida-mcp      # serves stdio
 ```
 
 ## Key and request usage
@@ -73,8 +73,7 @@ Environment variables:
 ### Claude Code
 
 ```bash
-claude mcp add qaida --env QAIDA_API_KEY="$QAIDA_API_KEY" -- \
-  uvx --from "git+https://github.com/Qaida-io/qaida-api#subdirectory=mcp" qaida-mcp
+claude mcp add qaida --env QAIDA_API_KEY="$QAIDA_API_KEY" -- uvx qaida-mcp
 ```
 
 ### Claude Desktop, Cursor, Gemini CLI and other stdio clients
@@ -84,7 +83,7 @@ claude mcp add qaida --env QAIDA_API_KEY="$QAIDA_API_KEY" -- \
   "mcpServers": {
     "qaida": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/Qaida-io/qaida-api#subdirectory=mcp", "qaida-mcp"],
+      "args": ["qaida-mcp"],
       "env": { "QAIDA_API_KEY": "your-key-from-the-cabinet" }
     }
   }
