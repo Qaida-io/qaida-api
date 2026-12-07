@@ -64,6 +64,30 @@ jobs:
           pip install ./mcp "pytest>=8,<10"
           python -m pytest -q -p no:cacheprovider mcp/tests
 
+  python-sdk:
+    name: Python-библиотека qaida (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Установка библиотеки и инструментов проверки
+        run: pip install ./sdk/python "pytest>=8,<10" "ruff==0.14.10" "mypy==1.19.1"
+      - name: ruff и mypy --strict
+        working-directory: sdk/python
+        run: |
+          ruff check .
+          ruff format --check .
+          mypy --strict src
+      - name: Тесты на MockTransport и локальной заглушке (к боевому API ни одного запроса)
+        run: python -m pytest -q -p no:cacheprovider sdk/python/tests
+
   live:
     name: Живое демо
     # Только по расписанию и вручную: у демо лимит 120 запросов в час на сеть, в pull request и push его не тратим.
