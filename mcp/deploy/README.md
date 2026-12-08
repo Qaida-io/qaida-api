@@ -1,26 +1,28 @@
-# Выкат удаленного qaida-mcp на VPS за Caddy: черновик
+# Выкат удаленного qaida-mcp на VPS за Caddy
 
-Черновик для варианта, который выбрал владелец 08.12.2026 (см. [`../REMOTE.md`](../REMOTE.md)): контейнер рядом с API
-на том же VPS, Caddy впереди, адрес `https://mcp.qaida.io/mcp`, ключ пользователя в заголовке. Ничего из этого не применялось: на сервер
-никто не заходил, DNS не создан. Образ на сервере не собирался; шаги установки из `uv.lock` проверены локально
-(`uv sync --locked --no-dev --no-editable`, запуск, `/healthz`, 405 на GET).
+Пакет для варианта, который выбрал владелец 08.12.2026 (см. [`../REMOTE.md`](../REMOTE.md)): контейнер рядом с API
+на том же VPS, Caddy впереди, адрес `https://mcp.qaida.io/mcp`, ключ пользователя в заголовке. Caddyfile и compose
+приведены к тому, как устроен прод (Caddy в контейнере `qaida-caddy` с `network_mode: host`, admin off, auto_https off,
+без журнала; API на ядре 0). Из этой ветки на сервер ничего не применялось. Образ на сервере не собирался; шаги
+установки из `uv.lock` проверены локально (`uv sync --locked --no-dev --no-editable`, запуск, `/healthz`, 405 на GET).
 
 Файлы:
 
 - [`Dockerfile`](Dockerfile) — образ из папки `mcp/`, зависимости строго по `uv.lock`, пользователь `nobody`, без ключа
   в окружении;
-- [`compose.yml`](compose.yml) — сервис: порт только на `127.0.0.1:8765`, файловая система только для чтения, 256 МБ
-  памяти, ротация журнала;
-- [`Caddyfile`](Caddyfile) — блок `mcp.qaida.io`: TLS, тело до 512 КБ, наружу только `/mcp` и `/healthz`, заголовок
-  `X-Api-Key` вырезается из журнала.
+- [`compose.yml`](compose.yml) — отдельный проект compose `qaida-mcp`, версия образа в самом файле: порт только на
+  `127.0.0.1:8765`, файловая система только для чтения, ядро 1, 256 МБ памяти, предел процессов, ротация журнала;
+- [`Caddyfile`](Caddyfile) — блок `https://mcp.qaida.io` под Caddy на проде (`network_mode: host`, admin off,
+  auto_https off): `bind 0.0.0.0`, сертификат Origin CA из `/tls`, тело до 512 КБ, наружу только `/mcp` и
+  `/healthz`. Журнала у блока нет, как и у `api.qaida.io`.
 
 ## Что нужно до выката
 
 1. ~~«Да» владельца на хостинг и домен~~ — получено 08.12.2026: тот же VPS, `mcp.qaida.io`.
 2. ~~Согласованные тексты для агентов~~ — одобрены 08.12.2026 (раздел «Что увидят агенты» в `REMOTE.md`).
-3. Ветка влита в `main`. Выпуск 0.4.0 в PyPI для выката не обязателен: образ собирается из исходников по тегу или
-   коммиту. Но версия в образе должна быть той, что уйдет в PyPI, иначе в журнале API подпись `qaida-mcp/<версия>`
-   будет врать. Поэтому порядок: поднять версию → тег `mcp-v0.4.0` → собрать образ с этого тега.
+3. Ветка влита в `main` (версия 0.4.0 поднята в ней). Выпуск в PyPI для выката не обязателен: образ собирается из
+   исходников. Но версия в образе должна быть той, что уйдет в PyPI, иначе в журнале API подпись
+   `qaida-mcp/<версия>` будет врать. Поэтому порядок: слияние → тег `mcp-v0.4.0` → собрать образ с этого тега.
 
 ## Запись DNS
 
@@ -39,10 +41,10 @@ NS `*.ns.cloudflare.com`, адреса `104.21.x.x` и `172.67.x.x`, ответ�
 
 - **Не раскрыть адрес сервера.** Сейчас IP VPS спрятан за Cloudflare. Серая запись (только DNS) для `mcp` показала
   бы этот IP всем, и его можно было бы атаковать в обход Cloudflare, в том числе API.
-- **Та же схема TLS, что у API.** Cloudflare принимает TLS от клиентов, Caddy — от Cloudflare. Блок `mcp.qaida.io`
-  в Caddyfile должен получать сертификат так же, как блок `api.qaida.io` (если там Origin Certificate Cloudflare на
-  `*.qaida.io` — та же строка `tls`; если ACME — Caddy получит сам). Режим SSL/TLS зоны — тот, что уже работает для
-  API (ожидается Full strict).
+- **Та же схема TLS, что у API.** Cloudflare принимает TLS от клиентов, Caddy — от Cloudflare. Сертификат Origin CA
+  на `mcp.qaida.io` уже выпущен и лежит на сервере в `/opt/qaida/ingress/tls` (в контейнере Caddy — `/tls/mcp.pem`,
+  `/tls/mcp.key`). Сертификат Origin CA принимает только Cloudflare, поэтому серая запись дала бы клиентам ошибку
+  TLS. Режим SSL/TLS зоны — тот, что уже работает для API.
 - **Если доступ к 443 на VPS открыт только с адресов Cloudflare,** серая запись просто не заработает.
 - **Ограничения прокси не мешают.** Таймаут ответа у Cloudflare — 100 секунд, вызов инструмента — до 30. Ответы
   JSON, а не поток SSE, буферизация не мешает. Тело запроса до 512 КБ — в пределах лимитов любого плана.
@@ -70,24 +72,42 @@ NS `*.ns.cloudflare.com`, адреса `104.21.x.x` и `172.67.x.x`, ответ�
    docker build -f mcp/deploy/Dockerfile -t qaida-mcp:0.4.0 mcp
    ```
 
-3. **Сервис.** Блок из `compose.yml` — в compose-файл сервера (или отдельным файлом рядом):
+3. **Сервис** — отдельный проект compose, API он не трогает. Файл положить, например, в `/opt/qaida/mcp/`:
 
    ```bash
-   QAIDA_MCP_VERSION=0.4.0 docker compose up -d qaida-mcp
-   docker compose ps qaida-mcp          # STATUS: healthy
+   install -D -m 644 mcp/deploy/compose.yml /opt/qaida/mcp/compose.yml
+   docker compose -p qaida-mcp -f /opt/qaida/mcp/compose.yml up -d
+   docker compose -p qaida-mcp -f /opt/qaida/mcp/compose.yml ps     # STATUS: healthy
    curl -s http://127.0.0.1:8765/healthz
    ```
 
-   Если Caddy работает в контейнере, а не на хосте, вместо проброса порта — общая сеть docker и
-   `reverse_proxy qaida-mcp:8000` в Caddyfile.
-4. **Caddy.** Блок из `Caddyfile` — в конфигурацию Caddy, затем:
+   Перед этим сверить ядра с README сервера: в `compose.yml` стоит `cpuset: "1"` (ядро 0 — у API, 1 — у Caddy).
+4. **Caddy.** Caddyfile на сервере правится на месте: в нем блок API и маршруты карт, заменять его файлом из
+   репозитория нельзя. Файл смонтирован в `qaida-caddy` одиночным bind, поэтому новый текст пишется в тот же inode:
+   `sed -i` и редакторы, которые сохраняют через новый файл, меняют inode, и контейнер продолжит видеть старый файл.
 
    ```bash
-   caddy validate --config /etc/caddy/Caddyfile
-   caddy reload --config /etc/caddy/Caddyfile
+   # где лежит Caddyfile на хосте
+   docker inspect -f '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}' qaida-caddy
+   CADDYFILE=/opt/qaida/ingress/Caddyfile            # путь из вывода выше
+   cp -p "$CADDYFILE" "$CADDYFILE.bak-$(date +%Y%m%d%H%M)"
+   cp -p "$CADDYFILE" /tmp/Caddyfile.new
+   cat mcp/deploy/Caddyfile >> /tmp/Caddyfile.new    # блок https://mcp.qaida.io в конец
+   cp /tmp/Caddyfile.new "$CADDYFILE"                 # cp поверх: тот же inode
+   docker exec qaida-caddy caddy validate --config /etc/caddy/Caddyfile
+   docker exec qaida-caddy kill -USR1 1               # перечитать конфигурацию
    ```
 
-   Сертификат — так же, как у блока `api.qaida.io` (см. «Запись DNS»).
+   Перечитывать именно `docker exec qaida-caddy kill -USR1 1`: `docker kill -s USR1` помечает контейнер
+   остановленным вручную, и после перезагрузки сервера он не поднимется; `caddy reload` не работает, admin выключен.
+   Если `validate` ругается — вернуть копию `.bak-…` тем же `cp` и ничего не перечитывать.
+
+   Проверка с самого сервера, в обход Cloudflare (`-k`: сертификат Origin CA проверяет только Cloudflare):
+
+   ```bash
+   curl -sk --resolve mcp.qaida.io:443:127.0.0.1 https://mcp.qaida.io/healthz     # {"status":"ok",...}
+   curl -sk --resolve api.qaida.io:443:127.0.0.1 -o /dev/null -w '%{http_code}\n' https://api.qaida.io/openapi.json   # API жив: 200
+   ```
 
 ## Проверка на публичном адресе
 
@@ -136,11 +156,10 @@ NS `*.ns.cloudflare.com`, адреса `104.21.x.x` и `172.67.x.x`, ответ�
    адреса», спрашивает ли разрешение). Отдельно проверить коннектор с неверным ключом: ответ про 401 и настройки коннектора.
 8. **Журнал API.** Запросы шагов 4, 6 и 7 — с `User-Agent: qaida-mcp/0.4.0 (remote)` и списаны с тестового ключа; в
    графике расхода кабинета они видны.
-9. **Ключ нигде не записан.**
+9. **В журнале контейнера нет ключа и адресов** (журнала у Caddy нет).
 
    ```bash
-   grep -c "$QAIDA_API_KEY" /var/log/caddy/mcp.qaida.io.log      # 0
-   docker compose logs qaida-mcp | grep -c "$QAIDA_API_KEY"     # 0
+   docker compose -p qaida-mcp -f /opt/qaida/mcp/compose.yml logs | grep -c -e "$QAIDA_API_KEY" -e 'q=' -e Z05T9X8   # 0
    ```
 
 10. **ChatGPT** — не проверяем: без OAuth он не может передать ключ (решение владельца — позже).
@@ -154,15 +173,16 @@ API не меняется, поэтому откат касается тольк
 - **Выключить удаленный режим целиком:**
 
   ```bash
-  docker compose stop qaida-mcp && docker compose rm -f qaida-mcp
-  # убрать блок mcp.qaida.io из Caddyfile
-  caddy reload --config /etc/caddy/Caddyfile
+  docker compose -p qaida-mcp -f /opt/qaida/mcp/compose.yml down
+  # блок https://mcp.qaida.io убрать из Caddyfile на месте (копия → правка копии → cp поверх, как в шаге 4)
+  docker exec qaida-caddy caddy validate --config /etc/caddy/Caddyfile
+  docker exec qaida-caddy kill -USR1 1
   ```
 
   Подключенные коннекторы начнут получать ошибку соединения. Запись DNS можно оставить: без блока в Caddy
   Cloudflare вернет ошибку источника. stdio (`uvx qaida-mcp`) это
   не затрагивает.
-- **Вернуть прошлую версию:** образы держать с тегом версии и не удалять предыдущий;
-  `QAIDA_MCP_VERSION=<прошлая> docker compose up -d qaida-mcp`.
+- **Вернуть прошлую версию:** образы держать с тегом версии и не удалять предыдущий; в `compose.yml` вернуть строку
+  `image: qaida-mcp:<прошлая>` и `docker compose -p qaida-mcp -f /opt/qaida/mcp/compose.yml up -d`.
 - **Если адрес уже в `server.json`:** откатить `remotes` и выпустить патч-версию, иначе реестр будет показывать
   нерабочий адрес.

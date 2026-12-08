@@ -1,8 +1,10 @@
-# Черновик блока для Caddyfile на VPS. Перед reload: caddy validate --config /etc/caddy/Caddyfile
-# Перед Caddy стоит прокси Cloudflare (как у api.qaida.io). Сертификат — как в блоке api.qaida.io: если там
-# Origin Certificate Cloudflare, сюда та же строка tls; если ACME, строка не нужна.
-mcp.qaida.io {
-	# tls /etc/caddy/cloudflare-origin.pem /etc/caddy/cloudflare-origin.key
+# Блок для Caddyfile на VPS (контейнер qaida-caddy: network_mode host, admin off, auto_https off).
+# Дописывается в рабочий Caddyfile на месте, рядом с блоком api.qaida.io и маршрутами карт: см. deploy/README.md,
+# шаг «Caddy». Журнала у блока нет, как и у api.qaida.io: контейнер Caddy только для чтения.
+# Сертификат — Cloudflare Origin CA на mcp.qaida.io, уже на сервере в /opt/qaida/ingress/tls (в контейнере /tls).
+https://mcp.qaida.io {
+	bind 0.0.0.0
+	tls /tls/mcp.pem /tls/mcp.key
 
 	request_body {
 		max_size 512KB
@@ -15,16 +17,5 @@ mcp.qaida.io {
 	}
 	handle {
 		respond 404
-	}
-
-	log {
-		output file /var/log/caddy/mcp.qaida.io.log
-		# Authorization Caddy скрывает в журнале сам; X-Api-Key — нет, поэтому заголовок удаляется.
-		format filter {
-			wrap json
-			fields {
-				request>headers>X-Api-Key delete
-			}
-		}
 	}
 }

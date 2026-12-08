@@ -1,10 +1,14 @@
-# Черновик сервиса для docker compose на VPS рядом с API. Порт открыт только на 127.0.0.1: снаружи — через Caddy.
+# Сервис удаленного qaida-mcp на VPS рядом с API: отдельный файл и отдельный проект compose, API не затрагивает.
+#   docker compose -p qaida-mcp -f compose.yml up -d
+# Порт открыт только на 127.0.0.1: снаружи — через Caddy (network_mode host). Версия образа — здесь же, в файле:
+# при выкате новой версии меняется строка image.
 services:
   qaida-mcp:
-    image: qaida-mcp:${QAIDA_MCP_VERSION:?укажите версию образа}
+    image: qaida-mcp:0.4.0
     environment:
       QAIDA_MCP_ALLOWED_HOSTS: mcp.qaida.io
       # QAIDA_API_BASE: https://api.qaida.io   # по умолчанию
+      # QAIDA_API_KEY не задавать: в удаленном режиме ключ приходит в каждом запросе, а ключ окружения сбрасывается.
     ports:
       - "127.0.0.1:8765:8000"
     restart: unless-stopped
@@ -14,7 +18,10 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    # Ядро 0 занято API, ядро 1 делится с Caddy: MCP — тонкий мост, ему хватает.
+    cpuset: "1"
     mem_limit: 256m
+    pids_limit: 128
     logging:
       driver: json-file
       options:
