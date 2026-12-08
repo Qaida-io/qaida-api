@@ -208,3 +208,62 @@ def test_network_failure_is_a_tool_error(client):
     client(boom)
     with pytest.raises(ToolError, match="unreachable"):
         server.lookup_address("Z05T9X8")
+
+
+@pytest.mark.parametrize("headers, key", [
+    ({"authorization": "Bearer abc"}, "abc"),
+    ({"authorization": "bearer  abc "}, "abc"),
+    ({"x-api-key": " abc "}, "abc"),
+    ({"authorization": "Bearer abc", "x-api-key": "other"}, "abc"),
+    ({"authorization": "Basic dXNlcg=="}, ""),
+    ({"authorization": "Bearer "}, ""),
+    ({}, ""),
+])
+def test_key_from_headers(headers, key):
+    assert server._key_from_headers(httpx.Headers(headers)) == key
+
+
+CALLER = "0123456789abcdef" * 3
+
+
+def test_remote_call_uses_callers_key_never_the_env_key(client):
+    fc = client()  # API_KEY = "sekret" в окружении сервера
+    token = server._remote_key.set(CALLER)
+    try:
+        server.parse_address("алматы достык 89")
+    finally:
+        server._remote_key.reset(token)
+    assert fc.calls[-1][3] == {"X-Api-Key": CALLER, "User-Agent": server.REMOTE_USER_AGENT}
+
+
+@pytest.mark.parametrize("key", ["caller", CALLER.upper(), CALLER[:-1], CALLER + "0", CALLER[:-1] + "g"])
+def test_remote_malformed_key_sends_nothing(client, key):
+    fc = client()
+    token = server._remote_key.set(key)
+    try:
+        with pytest.raises(ToolError, match=r"malformed.*48 characters"):
+            server.parse_address("алматы достык 89")
+    finally:
+        server._remote_key.reset(token)
+    assert fc.calls == []
+
+
+def test_remote_call_without_key_sends_nothing(client):
+    fc = client()
+    token = server._remote_key.set("")
+    try:
+        with pytest.raises(ToolError, match=r"No Qaida API key.*qaida\.io/cabinet.*Authorization: Bearer"):
+            server.parse_address("алматы достык 89")
+    finally:
+        server._remote_key.reset(token)
+    assert fc.calls == []
+
+
+def test_remote_401_points_to_connector_settings(client):
+    client(lambda url: FakeResponse(401, {"detail": "Invalid or missing API key"}))
+    token = server._remote_key.set("f" * 48)
+    try:
+        with pytest.raises(ToolError, match=r"401.*connector settings"):
+            server.lookup_address("Z05T9X8")
+    finally:
+        server._remote_key.reset(token)

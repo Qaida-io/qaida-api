@@ -34,7 +34,8 @@ SPEC = json.loads((ROOT / 'openapi' / 'qaida-public-v1.json').read_text(encoding
 MAX_RETRY_AFTER = 120
 
 options = argparse.Namespace(proxy=None, forbid_batch=False, throttle_first=0, interval=2.2, max_requests=100, last=0.0)
-state = {'requests': 0, 'upstream': 0, 'status': {}, 'failures': [], 'started': 0.0, 'throttled': 0}
+# keys и agents — сколько запросов пришло с каждым X-Api-Key и User-Agent: по ним тесты MCP проверяют, чей ключ ушел в API.
+state = {'requests': 0, 'upstream': 0, 'status': {}, 'failures': [], 'started': 0.0, 'throttled': 0, 'keys': {}, 'agents': {}}
 
 
 def count(code):
@@ -153,6 +154,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, state)
         status = self.forward(method, raw_body) if options.proxy else self.stub(method, url, raw_body)
         state['requests'] += 1
+        for field, header in (('keys', 'X-Api-Key'), ('agents', 'User-Agent')):
+            value = self.headers.get(header) or ''
+            state[field][value] = state[field].get(value, 0) + 1
         print(f'{time.monotonic() - state["started"]:7.1f} с  {method} {self.path} → {status}', file=sys.stderr, flush=True)
 
     def do_GET(self):
