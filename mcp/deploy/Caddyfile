@@ -1,5 +1,9 @@
 # Черновик блока для Caddyfile на VPS. Перед reload: caddy validate --config /etc/caddy/Caddyfile
+# Перед Caddy стоит прокси Cloudflare (как у api.qaida.io). Сертификат — как в блоке api.qaida.io: если там
+# Origin Certificate Cloudflare, сюда та же строка tls; если ACME, строка не нужна.
 mcp.qaida.io {
+	# tls /etc/caddy/cloudflare-origin.pem /etc/caddy/cloudflare-origin.key
+
 	request_body {
 		max_size 512KB
 	}
