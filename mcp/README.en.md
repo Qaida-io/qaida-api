@@ -114,7 +114,7 @@ QAIDA_MCP_ALLOWED_HOSTS=mcp.example.com uvx qaida-mcp --http --host 127.0.0.1 --
 Connecting Claude Code, for example:
 
 ```bash
-claude mcp add --transport http qaida https://mcp.example.com/mcp --header "Authorization: Bearer $QAIDA_API_KEY"
+claude mcp add --transport http qaida https://mcp.qaida.io/mcp --header "Authorization: Bearer $QAIDA_API_KEY"
 ```
 
 ## Example calls
