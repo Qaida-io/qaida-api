@@ -26,6 +26,7 @@ Environment:
 from __future__ import annotations
 
 import argparse
+import http.cookiejar
 import logging
 import os
 import re
@@ -92,7 +93,36 @@ mcp = MCPServer(
     version=VERSION,
 )
 
-_client = httpx.Client(timeout=30.0, follow_redirects=True, headers={"User-Agent": USER_AGENT})
+
+
+class _NoCookies(http.cookiejar.CookiePolicy):
+    """Accept and send no cookies at all.
+
+    One HTTP client serves every remote caller, and Cloudflare in front of the API sets cookies (`__cf_bm`,
+    `_cfuvid`): a shared jar would carry a cookie from one user's response into another user's request.
+    """
+
+    netscape = True
+    rfc2965 = False
+    hide_cookie2 = True
+
+    def set_ok(self, cookie: Any, request: Any) -> bool:
+        return False
+
+    def return_ok(self, cookie: Any, request: Any) -> bool:
+        return False
+
+    def domain_return_ok(self, domain: str, request: Any) -> bool:
+        return False
+
+    def path_return_ok(self, path: str, request: Any) -> bool:
+        return False
+
+
+# Без переходов по редиректам: X-Api-Key — не Authorization, httpx не снимает его при переходе на чужой адрес,
+# и ключ ушел бы туда, куда указывает Location. API на ручки инструментов редиректов не отдает.
+_client = httpx.Client(timeout=30.0, follow_redirects=False, headers={"User-Agent": USER_AGENT},
+                       cookies=http.cookiejar.CookieJar(policy=_NoCookies()))
 
 
 def _key_from_headers(headers: Any) -> str:
@@ -206,8 +236,11 @@ def _rate_limit(headers: Any) -> dict[str, Any] | None:
 
 
 def _raise_for_error(response: httpx.Response) -> None:
-    if response.status_code < 400:
+    if response.status_code < 300:
         return
+    if response.status_code < 400:
+        raise ToolError(f"Qaida API {response.status_code}: unexpected redirect, not followed (the key is never sent "
+                        "to another address)")
     # Отдаем агенту собственное объяснение API (`detail`), например почему не подошел scope.
     try:
         body = response.json()
@@ -504,13 +537,30 @@ def http_app(host: str = "127.0.0.1") -> Starlette:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=origins,
-            allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+            allow_methods=["POST", "OPTIONS"],  # GET и DELETE на /mcp — 405 (_PostOnly)
             allow_headers=["Authorization", "X-Api-Key", "Content-Type", "Mcp-Protocol-Version", "Mcp-Session-Id",
-                           "Last-Event-ID"],
+                           "Mcp-Method", "Mcp-Name"],
             expose_headers=["Mcp-Session-Id", "Mcp-Protocol-Version", "WWW-Authenticate"],
             max_age=600,
         )
     return app
+
+
+# Журналы, которые в удаленном режиме пишут лишнее: httpx на INFO — полный адрес запроса к API с адресом
+# пользователя (q=) и координатами; SDK на INFO — «Terminating session: None» на каждый запрос без сессии.
+QUIET_LOGGERS = ("httpx", "httpcore", "mcp.server.streamable_http")
+
+
+def _enter_remote_mode() -> None:
+    """Logging and key setup for --http: the environment key is dropped, not only ignored."""
+    global API_KEY
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    for name in QUIET_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
+    if API_KEY:
+        logger.warning("QAIDA_API_KEY is set but dropped in remote mode: every caller sends their own key")
+    API_KEY = ""
+    os.environ.pop("QAIDA_API_KEY", None)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -526,9 +576,7 @@ def main(argv: list[str] | None = None) -> None:
 
     import uvicorn
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    if API_KEY:
-        logger.warning("QAIDA_API_KEY is set but ignored in remote mode: every caller sends their own key")
+    _enter_remote_mode()
     # access_log=False: адрес запроса не несет ключа, но клиенты, которые кладут ключ в URL, не должны попасть в лог.
     uvicorn.run(http_app(args.host), host=args.host, port=args.port, access_log=False, proxy_headers=True,
                 forwarded_allow_ips="127.0.0.1")

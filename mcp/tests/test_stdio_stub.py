@@ -27,14 +27,15 @@ def _run(base, key):
 
 
 def test_every_tool_with_key_matches_the_spec(stub):
-    before = summary(stub)["requests"]
+    before = summary(stub)
     tools, results = _run(stub, "stub-key")
     assert tools == TOOLS
     errors = [(name, result.content[0].text) for (name, _), result in zip(CALLS, results) if result.is_error]
     assert errors == []
     after = summary(stub)
-    assert after["requests"] - before == len(CALLS)
-    assert set(after["status"]) == {"200"}
+    assert after["requests"] - before["requests"] == len(CALLS)
+    assert after["status"]["200"] - before["status"].get("200", 0) == len(CALLS)
+    assert after["cookies"] == before["cookies"]  # cookie заглушки назад не уходят
 
 
 def test_without_key_no_request_is_sent(stub):

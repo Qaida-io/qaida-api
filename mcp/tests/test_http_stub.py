@@ -7,8 +7,10 @@
 import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -27,8 +29,13 @@ SERVER_ENV_KEY = "e" * 48  # ключ в окружении сервера: в �
 def key(who):
     """Ключ правильного формата (48 знаков 0-9a-f), по которому видно, чей он."""
     return (who.encode().hex() * 48)[:48]
+
+
 ALLOWED_HOST = "mcp.example.test"
 ALLOWED_ORIGIN = "https://inspector.example.test"
+
+
+SERVER_LOG = []  # строки stderr сервера: журнал, который на хостинге уходит в docker logs
 
 
 @pytest.fixture(scope="module")
@@ -37,7 +44,10 @@ def remote(stub):
     env = dict(os.environ, QAIDA_API_BASE=stub, QAIDA_API_KEY=SERVER_ENV_KEY,
                QAIDA_MCP_ALLOWED_HOSTS=ALLOWED_HOST, QAIDA_MCP_ALLOWED_ORIGINS=ALLOWED_ORIGIN)
     process = subprocess.Popen([sys.executable, "-m", "qaida_mcp.server", "--http", "--port", str(port)], env=env,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    # stderr читается все время: непрочитанный канал заполнился бы, и сервер встал бы на записи в журнал.
+    reader = threading.Thread(target=lambda: SERVER_LOG.extend(process.stderr), daemon=True)
+    reader.start()
     base = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + 15
     while True:
@@ -47,11 +57,13 @@ def remote(stub):
         except OSError:
             if process.poll() is not None or time.monotonic() > deadline:
                 process.kill()
-                raise RuntimeError(process.stderr.read().decode())
+                reader.join(timeout=5)
+                raise RuntimeError("".join(SERVER_LOG))
             time.sleep(0.1)
     yield base
     process.terminate()
     process.wait(timeout=10)
+    reader.join(timeout=5)
 
 
 async def _session(base, headers, calls):
@@ -70,6 +82,11 @@ def _run(base, headers, calls=CALLS):
 
 def _errors(results, calls=CALLS):
     return [(name, result.content[0].text) for (name, _), result in zip(calls, results) if result.is_error]
+
+
+def _answers(results):
+    """Ответы заглушки: в каждом поле _stub_key — ключ, с которым запрос пришел в API."""
+    return [json.loads(result.content[0].text) for result in results]
 
 
 def _delta(before, after, field):
@@ -95,6 +112,7 @@ def test_every_tool_with_callers_key(stub, remote, headers):
     before = summary(stub)
     _, results = _run(remote, headers)
     assert _errors(results) == []
+    assert {answer["_stub_key"] for answer in _answers(results)} == {key("alice")}
     after = summary(stub)
     assert _delta(before, after, "keys") == {key("alice"): len(CALLS)}
     assert _delta(before, after, "agents") == {f"qaida-mcp/{qaida.VERSION} (remote)": len(CALLS)}
@@ -112,16 +130,54 @@ def test_without_key_no_request_and_no_server_key(stub, remote):
 
 
 def test_concurrent_callers_keep_their_own_keys(stub, remote):
-    calls = CALLS[:4]
+    calls = CALLS[:4] * 3
+    callers = ("bob", "carol", "dave", "erin", "frank")
 
-    async def both():
+    async def everyone():
         return await asyncio.gather(*(_session(remote, {"Authorization": f"Bearer {key(who)}"}, calls)
-                                      for who in ("bob", "carol", "dave")))
+                                      for who in callers))
 
     before = summary(stub)
-    for _, results in asyncio.run(both()):
+    for who, (_, results) in zip(callers, asyncio.run(everyone())):
         assert _errors(results, calls) == []
-    assert _delta(before, summary(stub), "keys") == {key(who): len(calls) for who in ("bob", "carol", "dave")}
+        # Не только число запросов на ключ: каждый ответ, который получил вызывающий, сделан по его ключу.
+        assert [answer["_stub_key"] for answer in _answers(results)] == [key(who)] * len(calls)
+    after = summary(stub)
+    assert _delta(before, after, "keys") == {key(who): len(calls) for who in callers}
+    # Заглушка ставит cookie на каждый ответ, как Cloudflare; ни одна не вернулась в API ни от кого.
+    assert after["cookies"] == before["cookies"]
+
+
+@pytest.mark.parametrize("status, expected", [
+    ("401", r"Qaida API 401: Invalid or missing API key; check the key in the connector settings"),
+    ("429", r"Qaida API 429: Rate limit exceeded \(retry after 17 s\); limit parse-day: 0 of 200 left"),
+    ("502", r"Qaida API 502$"),
+])
+def test_api_errors_reach_the_agent_as_text(stub, remote, status, expected):
+    _, results = _run(remote, {"X-Api-Key": key("grace")}, [("lookup_address", {"q": f"stub-status-{status}"})])
+    assert results[0].is_error
+    assert re.search(expected, results[0].content[0].text)
+
+
+def test_redirect_is_not_followed(stub, remote):
+    before = summary(stub)
+    _, results = _run(remote, {"X-Api-Key": key("heidi")}, [("lookup_address", {"q": "stub-redirect"})])
+    assert "307: unexpected redirect, not followed" in _errors(results, [("lookup_address", {})])[0][1]
+    assert summary(stub)["caught"] == before["caught"]  # до чужого адреса ключ не дошел
+
+
+def test_server_log_has_no_keys_and_no_addresses(remote):
+    _run(remote, {"Authorization": f"Bearer {key('ivan')}"})
+    _run(remote, {"X-Api-Key": key("judy")}, CALLS[:2])
+    _run(remote, {"Authorization": "Bearer not-a-qaida-key"}, CALLS[:1])
+    time.sleep(0.3)  # журнал читается в отдельном потоке
+    log = "".join(SERVER_LOG)
+    assert "QAIDA_API_KEY is set but dropped" in log  # чтение журнала работает
+    for secret in (key("ivan"), key("judy"), SERVER_ENV_KEY, "not-a-qaida-key"):
+        assert secret not in log
+    # httpx на INFO писал бы адрес запроса: q= с адресом пользователя и lat/lon.
+    for trace in ("Z05T9X8", "q=", "lat=", "HTTP Request", "Terminating session"):
+        assert trace not in log
 
 
 def _post(base, headers):

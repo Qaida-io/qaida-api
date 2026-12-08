@@ -45,7 +45,9 @@ def free_port():
 @pytest.fixture(scope="session")
 def stub():
     port = free_port()
-    process = subprocess.Popen([sys.executable, str(STUB), "--port", str(port)],
+    # --test-hooks: ответ несет ключ запроса (_stub_key), заглушка ставит cookie, как Cloudflare, и по особым q
+    # отвечает 401, 429, 502 или редиректом — см. tools/stub_api.py.
+    process = subprocess.Popen([sys.executable, str(STUB), "--port", str(port), "--test-hooks"],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     base = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + 10

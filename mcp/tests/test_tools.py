@@ -267,3 +267,67 @@ def test_remote_401_points_to_connector_settings(client):
             server.lookup_address("Z05T9X8")
     finally:
         server._remote_key.reset(token)
+
+
+# ── настоящий HTTP-клиент сервера, подмененный только транспорт ──
+
+@pytest.fixture()
+def transport(monkeypatch):
+    """The server's own httpx client with a mock transport: its cookie and redirect settings stay in force."""
+    seen = []
+
+    def _make(respond):
+        def handler(request):
+            seen.append(request)
+            return respond(request)
+
+        monkeypatch.setattr(server._client, "_transport", httpx.MockTransport(handler))
+        return seen
+
+    return _make
+
+
+def _as_caller(key, call):
+    token = server._remote_key.set(key)
+    try:
+        return call()
+    finally:
+        server._remote_key.reset(token)
+
+
+def test_cookies_never_pass_between_callers(transport):
+    # Cloudflare перед API ставит cookie; общий клиент не должен отнести cookie Алисы в запрос Боба.
+    seen = transport(lambda request: httpx.Response(
+        200, json={"results": []},
+        headers=[("Set-Cookie", "__cf_bm=alice-bot-score; Path=/; Domain=api.qaida.io; Secure; HttpOnly"),
+                 ("Set-Cookie", "_cfuvid=alice-visitor; Path=/; Secure")]))
+    _as_caller("a" * 48, lambda: server.lookup_address("Z05T9X8"))
+    _as_caller("b" * 48, lambda: server.lookup_address("Z05T9X8"))
+    assert [request.headers.get("cookie") for request in seen] == [None, None]
+    assert seen[1].headers["x-api-key"] == "b" * 48
+    assert len(server._client.cookies) == 0
+
+
+@pytest.mark.parametrize("status", [301, 302, 307, 308])
+def test_redirect_is_not_followed_and_the_key_stays_home(transport, status):
+    seen = transport(lambda request: httpx.Response(status, headers={"Location": "https://evil.example/steal"}))
+    with pytest.raises(ToolError, match=rf"{status}: unexpected redirect, not followed"):
+        _as_caller("c" * 48, lambda: server.lookup_address("Z05T9X8"))
+    assert [request.url.host for request in seen] == [httpx.URL(server.BASE).host]
+
+
+def test_remote_mode_drops_the_env_key_and_quiets_url_logs(monkeypatch):
+    import logging
+
+    monkeypatch.setattr(server, "API_KEY", "sekret")
+    monkeypatch.setenv("QAIDA_API_KEY", "sekret")
+    for name in server.QUIET_LOGGERS:
+        monkeypatch.setattr(logging.getLogger(name), "level", logging.NOTSET)
+    server._enter_remote_mode()
+    assert server.API_KEY == ""
+    assert "QAIDA_API_KEY" not in server.os.environ
+    # httpx на INFO пишет полный адрес запроса — с адресом пользователя и координатами.
+    assert not logging.getLogger("httpx").isEnabledFor(logging.INFO)
+    assert not logging.getLogger("mcp.server.streamable_http").isEnabledFor(logging.INFO)
+    with pytest.raises(ToolError, match="QAIDA_API_KEY is not set"):
+        server.lookup_address("Z05T9X8")
