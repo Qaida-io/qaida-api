@@ -1,0 +1,21 @@
+# Блок для Caddyfile на VPS (контейнер qaida-caddy: network_mode host, admin off, auto_https off).
+# Дописывается в рабочий Caddyfile на месте, рядом с блоком api.qaida.io и маршрутами карт: см. deploy/README.md,
+# шаг «Caddy». Журнала у блока нет, как и у api.qaida.io: контейнер Caddy только для чтения.
+# Сертификат — Cloudflare Origin CA на mcp.qaida.io, уже на сервере в /opt/qaida/ingress/tls (в контейнере /tls).
+https://mcp.qaida.io {
+	bind 0.0.0.0
+	tls /tls/mcp.pem /tls/mcp.key
+
+	request_body {
+		max_size 512KB
+	}
+
+	# Только /mcp и /healthz; остальное — 404 от Caddy, без похода в контейнер.
+	@mcp path /mcp /healthz
+	handle @mcp {
+		reverse_proxy 127.0.0.1:8765
+	}
+	handle {
+		respond 404
+	}
+}

@@ -8,7 +8,10 @@
 ближайшего. Запрос проверяется по описанию: неизвестный параметр или пропущенный обязательный — 422, ручка без /demo
 без заголовка X-Api-Key (подойдет любой) — 401. Параметры для проверки рецептов:
   --forbid-batch      /parse/batch отвечает 403, как у ключа без права на пакеты;
-  --throttle-first N  первые N запросов получают 429 с Retry-After: 1.
+  --throttle-first N  первые N запросов получают 429 с Retry-After: 1;
+  --test-hooks        для тестов MCP: в ответ 200 добавляется поле _stub_key (ключ запроса), на каждый ответ ставится
+                      cookie, как у Cloudflare; q=stub-status-401|429|502 отвечает этим кодом, q=stub-redirect — 307
+                      на другой адрес (http://localhost:<порт>/_stub/caught), который записывает пришедший ключ.
 
 Прокси (--proxy URL). Пропускает запросы к живому API и держит лимиты демо: пауза не меньше --interval секунд между
 запросами (по умолчанию 2,2: не больше 0,5 запроса в секунду), не больше --max-requests запросов за запуск (по умолчанию 100,
@@ -33,8 +36,19 @@ ROOT = Path(__file__).resolve().parent.parent
 SPEC = json.loads((ROOT / 'openapi' / 'qaida-public-v1.json').read_text(encoding='utf8'))
 MAX_RETRY_AFTER = 120
 
-options = argparse.Namespace(proxy=None, forbid_batch=False, throttle_first=0, interval=2.2, max_requests=100, last=0.0)
-state = {'requests': 0, 'upstream': 0, 'status': {}, 'failures': [], 'started': 0.0, 'throttled': 0}
+options = argparse.Namespace(proxy=None, forbid_batch=False, throttle_first=0, test_hooks=False, interval=2.2,
+                             max_requests=100, last=0.0, port=8766)
+# keys и agents — сколько запросов пришло с каждым X-Api-Key и User-Agent: по ним тесты MCP проверяют, чей ключ ушел в API.
+# cookies — сколько запросов пришло с заголовком Cookie; caught — ключи, которые дошли до адреса редиректа.
+state = {'requests': 0, 'upstream': 0, 'status': {}, 'failures': [], 'started': 0.0, 'throttled': 0, 'keys': {}, 'agents': {},
+         'cookies': 0, 'caught': []}
+# Ответы на q=stub-status-<код> (--test-hooks): тело и заголовки, как у API.
+HOOK_ERRORS = {
+    '401': ({'detail': 'Invalid or missing API key'}, {}),
+    '429': ({'detail': 'Rate limit exceeded'}, {'Retry-After': '17', 'RateLimit': '"parse-day";a=0;w=17',
+                                                'RateLimit-Policy': '"parse-day";q=200;w=86400'}),
+    '502': (b'<html><body>502 Bad Gateway</body></html>', {}),
+}
 
 
 def count(code):
@@ -141,6 +155,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'application/json; charset=utf-8')
         for name, value in (headers or {}).items():
             self.send_header(name, value)
+        if options.test_hooks:   # как __cf_bm у Cloudflare: cookie, привязанная к тому, кто спросил
+            self.send_header('Set-Cookie', f'__cf_bm={(self.headers.get("X-Api-Key") or "none")[:12]}; Path=/; HttpOnly')
         self.send_header('Content-Length', str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
@@ -151,8 +167,16 @@ class Handler(BaseHTTPRequestHandler):
         raw_body = self.rfile.read(length) if length else b''
         if url.path == '/_stub/summary':
             return self.reply(200, state)
+        if options.test_hooks and url.path.startswith('/_stub/caught'):
+            state['caught'].append(self.headers.get('X-Api-Key') or '')
+            return self.reply(200, {'caught': True})
+        if self.headers.get('Cookie'):
+            state['cookies'] += 1
         status = self.forward(method, raw_body) if options.proxy else self.stub(method, url, raw_body)
         state['requests'] += 1
+        for field, header in (('keys', 'X-Api-Key'), ('agents', 'User-Agent')):
+            value = self.headers.get(header) or ''
+            state[field][value] = state[field].get(value, 0) + 1
         print(f'{time.monotonic() - state["started"]:7.1f} с  {method} {self.path} → {status}', file=sys.stderr, flush=True)
 
     def do_GET(self):
@@ -174,6 +198,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error_body(422, {'detail': problems})
         if not url.path.startswith('/demo/') and not self.headers.get('X-Api-Key'):
             return self.send_error_body(401, {'detail': 'Invalid or missing API key'})
+        hook = params.get('q', '') if options.test_hooks else ''
+        if hook.startswith('stub-status-') and hook[len('stub-status-'):] in HOOK_ERRORS:
+            body, headers = HOOK_ERRORS[hook[len('stub-status-'):]]
+            return self.send_error_body(int(hook[len('stub-status-'):]), body, headers, expected=True)
+        if hook == 'stub-redirect':
+            location = f'http://localhost:{options.port}/_stub/caught{url.path}'
+            return self.send_error_body(307, {'detail': 'redirect'}, {'Location': location}, expected=True)
         if options.throttle_first > state['throttled']:
             state['throttled'] += 1
             return self.send_error_body(429, {'detail': 'Rate limit exceeded'}, {'Retry-After': '1'}, expected=True)
@@ -185,6 +216,8 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.send_error_body(422, {'detail': 'тело не JSON'})
         code, body = stub_answer(method, url.path, params, raw_body)
+        if options.test_hooks and isinstance(body, dict):
+            body['_stub_key'] = self.headers.get('X-Api-Key')
         if code >= 400:
             state['failures'].append(f'{code} {self.path}')
         count(code)
@@ -244,6 +277,7 @@ def main():
     arguments.add_argument('--port', type=int, default=8766)
     arguments.add_argument('--forbid-batch', action='store_true')
     arguments.add_argument('--throttle-first', type=int, default=0, metavar='N')
+    arguments.add_argument('--test-hooks', action='store_true')
     arguments.add_argument('--proxy', metavar='URL')
     arguments.add_argument('--interval', type=float, default=2.2, help='пауза между запросами к живому API, секунды')
     arguments.add_argument('--max-requests', type=int, default=100)

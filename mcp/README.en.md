@@ -92,6 +92,31 @@ claude mcp add qaida --env QAIDA_API_KEY="$QAIDA_API_KEY" -- uvx qaida-mcp
 
 Claude Desktop reads this block from `claude_desktop_config.json`.
 
+### Remote mode (Streamable HTTP)
+
+The same server with the same tools can run as an HTTP service, so clients connect by URL with nothing installed on
+the user's machine:
+
+```bash
+QAIDA_MCP_ALLOWED_HOSTS=mcp.example.com uvx qaida-mcp --http --host 127.0.0.1 --port 8000
+```
+
+- The endpoint is `/mcp` (Streamable HTTP, stateless: every request is a complete exchange answered with JSON);
+  liveness is `GET /healthz`.
+- Every client sends its own key, as `Authorization: Bearer <key>` or `X-Api-Key: <key>`. `QAIDA_API_KEY` is never
+  used in this mode. Without a key the tools return an error that links to the cabinet; the server never calls the
+  demo.
+- `QAIDA_MCP_ALLOWED_HOSTS` lists the host names the server answers to behind a reverse proxy (comma separated);
+  without it only localhost is accepted. `QAIDA_MCP_ALLOWED_ORIGINS` lists browser origins for CORS, empty by
+  default.
+- API requests carry `User-Agent: qaida-mcp/<version> (remote)`.
+
+Connecting Claude Code, for example:
+
+```bash
+claude mcp add --transport http qaida https://mcp.example.com/mcp --header "Authorization: Bearer $QAIDA_API_KEY"
+```
+
 ## Example calls
 
 ```
@@ -120,6 +145,6 @@ uv sync
 uv run pytest -q
 ```
 
-The tests never call the production API. Some replace the HTTP client; others start the server over stdio and call
-every tool through the local API stub [`tools/stub_api.py`](https://github.com/Qaida-io/qaida-api/blob/main/tools/stub_api.py). The stub answers 422 to any
+The tests never call the production API. Some replace the HTTP client; others start the server over stdio and over HTTP and
+call every tool through the local API stub [`tools/stub_api.py`](https://github.com/Qaida-io/qaida-api/blob/main/tools/stub_api.py). The stub answers 422 to any
 parameter that is not in the API description, so CI catches any drift between the tools and the description.

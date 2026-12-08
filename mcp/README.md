@@ -92,6 +92,31 @@ claude mcp add qaida --env QAIDA_API_KEY="$QAIDA_API_KEY" -- uvx qaida-mcp
 
 Claude Desktop читает этот блок из `claude_desktop_config.json`.
 
+### Удаленный режим (Streamable HTTP)
+
+Тот же сервер с теми же инструментами можно запустить как HTTP-сервис и подключать клиенты по адресу, без `uvx` на
+машине пользователя:
+
+```bash
+QAIDA_MCP_ALLOWED_HOSTS=mcp.example.com uvx qaida-mcp --http --host 127.0.0.1 --port 8000
+```
+
+- Конечная точка — `/mcp` (Streamable HTTP, без сессий: каждый запрос — законченный обмен с ответом JSON),
+  проверка живости — `GET /healthz`.
+- Ключ присылает каждый клиент сам, заголовком `Authorization: Bearer <ключ>` или `X-Api-Key: <ключ>`. Ключ из
+  `QAIDA_API_KEY` в этом режиме не используется никогда. Без ключа инструменты возвращают ошибку со ссылкой на
+  кабинет, демо сервер не вызывает.
+- `QAIDA_MCP_ALLOWED_HOSTS` — имена хоста, на которые сервер отвечает за обратным прокси (через запятую); без них
+  принимается только localhost. `QAIDA_MCP_ALLOWED_ORIGINS` — origin браузерных клиентов для CORS, по умолчанию
+  пусто.
+- Запросы к API уходят с `User-Agent: qaida-mcp/<версия> (remote)`.
+
+Пример подключения в Claude Code:
+
+```bash
+claude mcp add --transport http qaida https://mcp.example.com/mcp --header "Authorization: Bearer $QAIDA_API_KEY"
+```
+
 ## Примеры вызовов
 
 ```
@@ -120,6 +145,6 @@ uv sync
 uv run pytest -q
 ```
 
-К боевому API тесты не обращаются. Одни подменяют HTTP-клиент, другие запускают сервер по stdio и вызывают каждый
-инструмент через локальную заглушку API [`tools/stub_api.py`](https://github.com/Qaida-io/qaida-api/blob/main/tools/stub_api.py). Заглушка отвечает 422 на любой
+К боевому API тесты не обращаются. Одни подменяют HTTP-клиент, другие запускают сервер по stdio и по HTTP и вызывают
+каждый инструмент через локальную заглушку API [`tools/stub_api.py`](https://github.com/Qaida-io/qaida-api/blob/main/tools/stub_api.py). Заглушка отвечает 422 на любой
 параметр, которого нет в описании API, поэтому расхождение инструментов с описанием ловится в CI.

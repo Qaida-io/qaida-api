@@ -3,27 +3,48 @@
 Exposes the Qaida Kazakhstan address-standardization API as MCP tools.
 The public contract is https://api.qaida.io/openapi.json.
 
-- Every tool needs a personal key in ``QAIDA_API_KEY`` and calls the keyed API: ``/parse``,
+- Every tool needs a personal key and calls the keyed API: ``/parse``,
   ``/suggest``, ``/lookup``, ``/nearby``, ``/parse/batch`` and their variants ``/extended``,
   ``/compact`` and the level endpoints ``/region``, ``/city``. The public ``/demo/*`` is never
   used: without a key a tool answers with an error that says where to get one.
-- Requests carry ``User-Agent: qaida-mcp/<version>``, so the API logs can tell them apart.
+- Two transports, one set of tools. stdio (default, ``uvx qaida-mcp``): the key comes from ``QAIDA_API_KEY``.
+  Streamable HTTP (``qaida-mcp --http``, remote mode): the key comes from each HTTP request, header
+  ``Authorization: Bearer <key>`` or ``X-Api-Key``; the environment key is never used for remote callers.
+- Requests carry ``User-Agent: qaida-mcp/<version>`` (remote mode adds `` (remote)``), so the API logs can tell them
+  apart.
 - When the API reports a limit (``RateLimit`` / ``RateLimit-Policy`` headers), the remaining
   daily quota or package is added to the result as ``_rate_limit``.
 
 Environment:
-- ``QAIDA_API_KEY``  — personal key from the cabinet at https://qaida.io/cabinet (required).
+- ``QAIDA_API_KEY``  — personal key from the cabinet at https://qaida.io/cabinet (stdio mode, required).
 - ``QAIDA_API_BASE`` — base URL, default ``https://api.qaida.io``.
+- ``QAIDA_MCP_ALLOWED_HOSTS``   — remote mode: public host names the server answers to, comma separated
+  (``mcp.qaida.io``). Without it only localhost is accepted.
+- ``QAIDA_MCP_ALLOWED_ORIGINS`` — remote mode: browser origins allowed to call the server (CORS), comma separated.
+  Empty by default: ChatGPT, claude.ai and the API-level clients connect from their servers and send no Origin.
 """
 from __future__ import annotations
 
+import argparse
+import http.cookiejar
+import logging
 import os
+import re
+from contextvars import ContextVar
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any, Literal
 
 import httpx
+from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
+from starlette.applications import Starlette
+from starlette.middleware.cors import CORSMiddleware
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 BASE = os.environ.get("QAIDA_API_BASE", "https://api.qaida.io").rstrip("/")
 API_KEY = os.environ.get("QAIDA_API_KEY", "").strip()
@@ -34,16 +55,35 @@ try:
 except PackageNotFoundError:
     VERSION = "0"
 USER_AGENT = f"qaida-mcp/{VERSION}"
+REMOTE_USER_AGENT = f"{USER_AGENT} (remote)"
+HTTP_PATH = "/mcp"
+# Формат ключа из описания API: 48 знаков 0-9a-f. В удаленном режиме все вызовы идут в API с одного IP, а неверные
+# ключи API ограничивает по IP (`ip-burst`): чужая опечатка не должна тратить общий запас, поэтому ключ не того
+# формата отклоняется до запроса.
+KEY_FORMAT = re.compile(r"[0-9a-f]{48}")
+# Пакет из 100 адресов по 200 символов — меньше 150 КБ даже с \uXXXX; больше серверу не нужно.
+MAX_BODY_BYTES = 512 * 1024
+
+logger = logging.getLogger("qaida_mcp")
+
+# Ключ текущего HTTP-запроса. None — вызов пришел не по HTTP (stdio), тогда ключ берется из QAIDA_API_KEY.
+# Пустая строка — удаленный вызов без ключа.
+_remote_key: ContextVar[str | None] = ContextVar("qaida_remote_key", default=None)
 
 Level = Literal["region", "city"]
+
+# Инструменты только читают реестр: ChatGPT без readOnlyHint считает инструмент записывающим и спрашивает
+# подтверждение на каждый вызов. Расход нормы аккаунта изменением среды здесь не считается.
+READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
 
 mcp = MCPServer(
     "qaida",
     description="Стандартизация адресов Казахстана: разбор, подсказки, поиск по коду и по координате.",
     instructions=(
-        "Инструменты Qaida работают только с персональным ключом QAIDA_API_KEY. Если ключа нет, инструмент "
-        f"вернет ошибку: попросите пользователя взять ключ в кабинете {CABINET} и добавить его в настройки "
-        "MCP-клиента. Каждый успешный вызов тратит суточную норму или пакет аккаунта (пакетный разбор — по числу "
+        "Инструменты Qaida работают только с персональным ключом API. Если ключа нет, инструмент вернет "
+        f"ошибку: попросите пользователя взять ключ в кабинете {CABINET} и добавить его в настройки MCP-клиента "
+        "(переменная QAIDA_API_KEY при запуске через uvx или заголовок Authorization: Bearer при подключении по "
+        "адресу сервера). Каждый успешный вызов тратит суточную норму или пакет аккаунта (пакетный разбор — по числу "
         "адресов). Если в ответе есть поле _rate_limit, в нем остаток: remaining — сколько запросов осталось, "
         "reset_s — через сколько секунд счетчик обновится, quota и window_s — норма и ее окно в секундах. "
         "Когда remaining близок к нулю, предупредите пользователя и не тратьте запросы на повторы; ошибка 429 "
@@ -53,11 +93,87 @@ mcp = MCPServer(
     version=VERSION,
 )
 
-_client = httpx.Client(timeout=30.0, follow_redirects=True, headers={"User-Agent": USER_AGENT})
+
+
+class _NoCookies(http.cookiejar.CookiePolicy):
+    """Accept and send no cookies at all.
+
+    One HTTP client serves every remote caller, and Cloudflare in front of the API sets cookies (`__cf_bm`,
+    `_cfuvid`): a shared jar would carry a cookie from one user's response into another user's request.
+    """
+
+    netscape = True
+    rfc2965 = False
+    hide_cookie2 = True
+
+    def set_ok(self, cookie: Any, request: Any) -> bool:
+        return False
+
+    def return_ok(self, cookie: Any, request: Any) -> bool:
+        return False
+
+    def domain_return_ok(self, domain: str, request: Any) -> bool:
+        return False
+
+    def path_return_ok(self, path: str, request: Any) -> bool:
+        return False
+
+
+# Без переходов по редиректам: X-Api-Key — не Authorization, httpx не снимает его при переходе на чужой адрес,
+# и ключ ушел бы туда, куда указывает Location. API на ручки инструментов редиректов не отдает.
+_client = httpx.Client(timeout=30.0, follow_redirects=False, headers={"User-Agent": USER_AGENT},
+                       cookies=http.cookiejar.CookieJar(policy=_NoCookies()))
+
+
+def _key_from_headers(headers: Any) -> str:
+    """`Authorization: Bearer <key>` or `X-Api-Key: <key>`; empty string when neither is sent."""
+    scheme, _, token = (headers.get("authorization") or "").strip().partition(" ")
+    if scheme.lower() == "bearer" and token.strip():
+        return token.strip()
+    return (headers.get("x-api-key") or "").strip()
+
+
+async def _remote_key_middleware(ctx: ServerRequestContext[Any, Any], call_next: CallNext) -> HandlerResult:
+    """In remote mode take the caller's key from the HTTP request that carried this MCP message.
+
+    The SDK hands the Starlette request to the context; stdio has none, and then nothing changes. The key lives in a
+    context variable for the duration of the message only, so concurrent callers never see each other's key.
+    """
+    headers = getattr(ctx.request, "headers", None)
+    if headers is None:
+        return await call_next(ctx)
+    token = _remote_key.set(_key_from_headers(headers))
+    try:
+        return await call_next(ctx)
+    finally:
+        _remote_key.reset(token)
+
+
+mcp.middleware.append(_remote_key_middleware)
+
+
+def _key_hint() -> str:
+    if _remote_key.get() is None:
+        return "QAIDA_API_KEY"
+    return "the key in the connector settings (header Authorization: Bearer <key>)"
 
 
 def _require_key() -> dict[str, str]:
     """Headers with the key; without a key the tool fails before any request is sent."""
+    remote = _remote_key.get()
+    if remote is not None:
+        # Удаленный режим: только ключ вызывающего. Ключ из окружения сервера здесь не используется никогда.
+        if not remote:
+            raise ToolError(
+                f"No Qaida API key in the request. Get a personal key in the cabinet at {CABINET} and add it to "
+                "the connector settings as the header Authorization: Bearer <key> (or X-Api-Key: <key>)."
+            )
+        if not KEY_FORMAT.fullmatch(remote):
+            raise ToolError(
+                "The Qaida API key in the request is malformed: a key is 48 characters 0-9 and a-f. Copy it again "
+                f"from the cabinet at {CABINET} into the connector settings."
+            )
+        return {"X-Api-Key": remote, "User-Agent": REMOTE_USER_AGENT}
     if not API_KEY:
         raise ToolError(
             f"QAIDA_API_KEY is not set. Get a personal key in the cabinet at {CABINET} and add it to the "
@@ -120,8 +236,11 @@ def _rate_limit(headers: Any) -> dict[str, Any] | None:
 
 
 def _raise_for_error(response: httpx.Response) -> None:
-    if response.status_code < 400:
+    if response.status_code < 300:
         return
+    if response.status_code < 400:
+        raise ToolError(f"Qaida API {response.status_code}: unexpected redirect, not followed (the key is never sent "
+                        "to another address)")
     # Отдаем агенту собственное объяснение API (`detail`), например почему не подошел scope.
     try:
         body = response.json()
@@ -132,7 +251,7 @@ def _raise_for_error(response: httpx.Response) -> None:
     if detail:
         message += f": {detail}"
     if response.status_code == 401:
-        message += f"; check QAIDA_API_KEY (the key is issued in the cabinet at {CABINET})"
+        message += f"; check {_key_hint()} (the key is issued in the cabinet at {CABINET})"
     if response.status_code == 429:
         retry = response.headers.get("Retry-After")
         if retry:
@@ -166,7 +285,7 @@ def _post(path: str, body: dict[str, Any]) -> dict[str, Any]:
     return _send("post", path, json=body)
 
 
-@mcp.tool()
+@mcp.tool(title="Разбор адреса", annotations=READ_ONLY)
 def parse_address(
     q: str,
     top_k: int = 3,
@@ -229,7 +348,7 @@ def parse_address(
     return _get(path, params)
 
 
-@mcp.tool()
+@mcp.tool(title="Подсказки адреса", annotations=READ_ONLY)
 def suggest_address(
     q: str,
     limit: int = 10,
@@ -276,7 +395,7 @@ def suggest_address(
     return _get(path, params)
 
 
-@mcp.tool()
+@mcp.tool(title="Адрес по коду", annotations=READ_ONLY)
 def lookup_address(
     q: str,
     include: str | None = None,
@@ -293,7 +412,7 @@ def lookup_address(
     return _get("lookup", _params(q=q, include=include or None, exclude=exclude or None))
 
 
-@mcp.tool()
+@mcp.tool(title="Здания рядом с точкой", annotations=READ_ONLY)
 def nearby_addresses(
     lat: float,
     lon: float,
@@ -327,7 +446,7 @@ def _as_list(value: str | None) -> list[str] | None:
     return [part.strip() for part in value.split(",") if part.strip()]
 
 
-@mcp.tool()
+@mcp.tool(title="Пакетный разбор адресов", annotations=READ_ONLY)
 def parse_addresses_batch(
     addresses: list[str],
     top_k: int = 1,
@@ -359,8 +478,108 @@ def parse_addresses_batch(
     return _post("parse/batch", body)
 
 
-def main() -> None:
-    mcp.run()
+@mcp.custom_route("/healthz", methods=["GET"], include_in_schema=False)
+async def _healthz(request: Request) -> Response:
+    """Liveness for the proxy and monitoring; does not touch the API and spends no quota."""
+    return JSONResponse({"status": "ok", "version": VERSION})
+
+
+def _env_list(name: str) -> list[str]:
+    return [part.strip() for part in os.environ.get(name, "").split(",") if part.strip()]
+
+
+class _PostOnly:
+    """GET and DELETE on /mcp → 405, as the transport spec allows a server without a server-to-client stream.
+
+    Without it the SDK keeps a GET stream open forever, though a stateless server never sends anything on it: every
+    client that opens one holds a connection and a task until it disconnects.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["path"] == HTTP_PATH and scope["method"] in ("GET", "DELETE"):
+            response = Response("Method Not Allowed: this server answers POST only", status_code=405,
+                                headers={"Allow": "POST"})
+            await response(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
+def http_app(host: str = "127.0.0.1") -> Starlette:
+    """The remote-mode ASGI app: Streamable HTTP at /mcp plus /healthz.
+
+    Stateless: every POST is a complete MCP exchange answered with JSON, no Mcp-Session-Id and no server-side
+    session store, so any number of processes can serve behind one proxy. Tools never call back to the client,
+    so nothing needs a session.
+    """
+    hosts = _env_list("QAIDA_MCP_ALLOWED_HOSTS")
+    origins = _env_list("QAIDA_MCP_ALLOWED_ORIGINS")
+    # Защита от DNS rebinding включена всегда, даже при --host 0.0.0.0: чужой Host — 421, чужой Origin — 403
+    # (спецификация MCP требует проверять Origin). Запрос без Origin (так ходят серверы ChatGPT и claude.ai) проходит.
+    local = ["127.0.0.1", "localhost", "[::1]"]
+    security = TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=hosts + [f"{name}:*" for name in hosts + local],
+        allowed_origins=origins + [f"http://{name}:*" for name in local],
+    )
+    app = mcp.streamable_http_app(
+        streamable_http_path=HTTP_PATH,
+        stateless_http=True,
+        json_response=True,
+        max_request_body_size=MAX_BODY_BYTES,
+        transport_security=security,
+        host=host,
+    )
+    app.add_middleware(_PostOnly)
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["POST", "OPTIONS"],  # GET и DELETE на /mcp — 405 (_PostOnly)
+            allow_headers=["Authorization", "X-Api-Key", "Content-Type", "Mcp-Protocol-Version", "Mcp-Session-Id",
+                           "Mcp-Method", "Mcp-Name"],
+            expose_headers=["Mcp-Session-Id", "Mcp-Protocol-Version", "WWW-Authenticate"],
+            max_age=600,
+        )
+    return app
+
+
+# Журналы, которые в удаленном режиме пишут лишнее: httpx на INFO — полный адрес запроса к API с адресом
+# пользователя (q=) и координатами; SDK на INFO — «Terminating session: None» на каждый запрос без сессии.
+QUIET_LOGGERS = ("httpx", "httpcore", "mcp.server.streamable_http")
+
+
+def _enter_remote_mode() -> None:
+    """Logging and key setup for --http: the environment key is dropped, not only ignored."""
+    global API_KEY
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    for name in QUIET_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
+    if API_KEY:
+        logger.warning("QAIDA_API_KEY is set but dropped in remote mode: every caller sends their own key")
+    API_KEY = ""
+    os.environ.pop("QAIDA_API_KEY", None)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="qaida-mcp", description="Qaida MCP server (stdio by default).")
+    parser.add_argument("--http", action="store_true",
+                        help="remote mode: Streamable HTTP at /mcp, the key comes from each request")
+    parser.add_argument("--host", default="127.0.0.1", help="remote mode: address to listen on (default 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8000, help="remote mode: port (default 8000)")
+    args = parser.parse_args(argv)
+    if not args.http:
+        mcp.run()
+        return
+
+    import uvicorn
+
+    _enter_remote_mode()
+    # access_log=False: адрес запроса не несет ключа, но клиенты, которые кладут ключ в URL, не должны попасть в лог.
+    uvicorn.run(http_app(args.host), host=args.host, port=args.port, access_log=False, proxy_headers=True,
+                forwarded_allow_ips="127.0.0.1")
 
 
 if __name__ == "__main__":
