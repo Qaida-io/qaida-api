@@ -150,6 +150,15 @@ def test_foreign_host_and_origin_are_refused(remote):
     assert headers.get("access-control-allow-origin") == ALLOWED_ORIGIN
 
 
+@pytest.mark.parametrize("method", ["GET", "DELETE"])
+def test_no_idle_streams(remote, method):
+    request = urllib.request.Request(f"{remote}/mcp", method=method, headers={"Accept": "text/event-stream"})
+    with pytest.raises(urllib.error.HTTPError) as error:
+        urllib.request.urlopen(request, timeout=5)
+    assert error.value.code == 405
+    assert error.value.headers["Allow"] == "POST"
+
+
 def test_healthz_spends_nothing(stub, remote):
     before = summary(stub)["requests"]
     with urllib.request.urlopen(f"{remote}/healthz", timeout=5) as response:

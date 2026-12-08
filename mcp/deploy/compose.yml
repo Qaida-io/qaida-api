@@ -1,0 +1,22 @@
+# Черновик сервиса для docker compose на VPS рядом с API. Порт открыт только на 127.0.0.1: снаружи — через Caddy.
+services:
+  qaida-mcp:
+    image: qaida-mcp:${QAIDA_MCP_VERSION:?укажите версию образа}
+    environment:
+      QAIDA_MCP_ALLOWED_HOSTS: mcp.qaida.io
+      # QAIDA_API_BASE: https://api.qaida.io   # по умолчанию
+    ports:
+      - "127.0.0.1:8765:8000"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

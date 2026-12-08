@@ -43,6 +43,7 @@ from starlette.applications import Starlette
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 BASE = os.environ.get("QAIDA_API_BASE", "https://api.qaida.io").rstrip("/")
 API_KEY = os.environ.get("QAIDA_API_KEY", "").strip()
@@ -454,6 +455,25 @@ def _env_list(name: str) -> list[str]:
     return [part.strip() for part in os.environ.get(name, "").split(",") if part.strip()]
 
 
+class _PostOnly:
+    """GET and DELETE on /mcp → 405, as the transport spec allows a server without a server-to-client stream.
+
+    Without it the SDK keeps a GET stream open forever, though a stateless server never sends anything on it: every
+    client that opens one holds a connection and a task until it disconnects.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["path"] == HTTP_PATH and scope["method"] in ("GET", "DELETE"):
+            response = Response("Method Not Allowed: this server answers POST only", status_code=405,
+                                headers={"Allow": "POST"})
+            await response(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
 def http_app(host: str = "127.0.0.1") -> Starlette:
     """The remote-mode ASGI app: Streamable HTTP at /mcp plus /healthz.
 
@@ -479,6 +499,7 @@ def http_app(host: str = "127.0.0.1") -> Starlette:
         transport_security=security,
         host=host,
     )
+    app.add_middleware(_PostOnly)
     if origins:
         app.add_middleware(
             CORSMiddleware,

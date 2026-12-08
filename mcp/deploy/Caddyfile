@@ -1,0 +1,26 @@
+# Черновик блока для Caddyfile на VPS. Перед reload: caddy validate --config /etc/caddy/Caddyfile
+mcp.qaida.io {
+	request_body {
+		max_size 512KB
+	}
+
+	# Только /mcp и /healthz; остальное — 404 от Caddy, без похода в контейнер.
+	@mcp path /mcp /healthz
+	handle @mcp {
+		reverse_proxy 127.0.0.1:8765
+	}
+	handle {
+		respond 404
+	}
+
+	log {
+		output file /var/log/caddy/mcp.qaida.io.log
+		# Authorization Caddy скрывает в журнале сам; X-Api-Key — нет, поэтому заголовок удаляется.
+		format filter {
+			wrap json
+			fields {
+				request>headers>X-Api-Key delete
+			}
+		}
+	}
+}
