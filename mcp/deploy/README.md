@@ -186,3 +186,18 @@ API не меняется, поэтому откат касается тольк
   `image: qaida-mcp:<прошлая>` и `docker compose -p qaida-mcp -f /opt/qaida/mcp/compose.yml up -d`.
 - **Если адрес уже в `server.json`:** откатить `remotes` и выпустить патч-версию, иначе реестр будет показывать
   нерабочий адрес.
+
+## Записи выката
+
+- **08.12.2026, 0.4.0 — первый выкат** (решение владельца «Да, запускай»). Тег `mcp-v0.4.0` (main `6d37c56b`), PyPI и
+  реестр MCP — 0.4.0. На VPS: исходники `/opt/qaida-mcp/src-0.4.0`, образ `qaida-mcp:0.4.0`, сервис
+  `docker compose -p qaida-mcp -f /opt/qaida-mcp/compose.yml`. Сертификат Cloudflare Origin CA на `mcp.qaida.io`
+  (до 2041) — `/opt/qaida/ingress/tls/mcp.pem` и `mcp.key` (ключ создан на сервере). Блок `mcp.qaida.io` дописан в
+  `/opt/qaida/deploy/Caddyfile`, копия до правки — `Caddyfile.bak-20261208-mcp`; `validate` и `kill -USR1 1` прошли,
+  api.qaida.io после перечитывания отвечает 200. DNS: `A mcp` → тот же IPv4, что `api`, через прокси. Режим SSL зоны —
+  Full; Bot Fight Mode выключен.
+  Проверено снаружи: `/healthz` 0.4.0, GET `/mcp` 405, `/` 404, 5 инструментов; без ключа и с неверным ключом —
+  одобренные ошибки без запроса в API; с тестовым ключом `deploy-smoke-plain` `/lookup` и `/parse` дали 200, в журнале
+  API — `qaida-mcp/0.4.0 (remote)`; ключа нет ни в журнале MCP, ни в журнале Caddy.
+  Не проверено: коннектор claude.ai (шаг 7) — делает владелец со своим ключом; блок `remotes` в `server.json` и адрес в
+  README — после этой проверки.
