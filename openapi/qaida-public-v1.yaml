@@ -2826,7 +2826,7 @@ components:
           type:
           - integer
           - 'null'
-          description: Сколько объявлений комплекса в срезе Krisha; по нему выбирается ЖК среди тезок.
+          description: Сколько объявлений о продаже и аренде в комплексе; по нему выбирается ЖК среди тезок.
     NearbyResponse:
       description: 'Ответ `/nearby`: точка запроса и здания рядом, ближние первыми.'
       type: object
