@@ -67,7 +67,7 @@ export QAIDA_API_KEY=...         # енді сол скрипттер /demo/* о
 | `GET /suggest/city` | `scope` арқылы берілген қала ішіндегі ұсыныстар | `suggest_city` (кілт) |
 | `GET /suggest/extended` | Бүкіл ел бойынша ұсыныстар, жауапта `search` блогы бар | `suggest_extended` |
 | `GET /suggest/compact/extended` | Сол, қысқа мекенжай жолымен | `suggest_compact_extended` (кілт) |
-| `GET /lookup` | Жаңа немесе ескі индекс, РКА бойынша мекенжай | `lookup` |
+| `GET /lookup` | Жаңа немесе ескі индекс, РКА бойынша мекенжай; ТҮК ғимараттары оның атауы бойынша | `lookup` |
 | `GET /nearby` | Нүктеге жақын ғимараттар | `nearby` |
 | `GET /demo/parse`, `/demo/suggest`, `/demo/parse/extended`, `/demo/suggest/extended`, `/demo/lookup`, `/demo/nearby` | Ашық демо, кілтсіз | `QAIDA_API_KEY` берілмеген сол скрипттер |
 

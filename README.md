@@ -68,7 +68,7 @@ export QAIDA_API_KEY=...         # теперь те же скрипты зов�
 | `GET /suggest/city` | Подсказки внутри города из `scope` | `suggest_city` (ключ) |
 | `GET /suggest/extended` | Подсказки по всей стране, в ответе блок `search` | `suggest_extended` |
 | `GET /suggest/compact/extended` | То же с короткой подписью | `suggest_compact_extended` (ключ) |
-| `GET /lookup` | Адрес по новому или старому индексу, по РКА | `lookup` |
+| `GET /lookup` | Адрес по новому или старому индексу, по РКА; здания ЖК по его названию | `lookup` |
 | `GET /nearby` | Здания рядом с точкой | `nearby` |
 | `GET /demo/parse`, `/demo/suggest`, `/demo/parse/extended`, `/demo/suggest/extended`, `/demo/lookup`, `/demo/nearby` | Открытое демо, без ключа | те же скрипты без `QAIDA_API_KEY` |
 
