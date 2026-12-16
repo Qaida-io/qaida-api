@@ -2,6 +2,10 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — [SemVer](https://semver.org/lang/ru/).
 
+## Не выпущено
+
+- `lookup` по названию жилого комплекса (`client.lookup("ЖК Хан Тенгри")`, API с 17.12.2026): `LookupResponse.complex` — новый объект `Complex` (`name`, `city`, `region`, `adverts`), у ответа по коду — `None`; `matched_by` бывает `complex`. `NotFoundError` — ни кода, ни ЖК.
+
 ## 0.1.0 — 07.12.2026
 
 Первая версия.

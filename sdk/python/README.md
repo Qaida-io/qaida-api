@@ -71,10 +71,11 @@ for s in client.suggest("алматы абылай х", limit=5):
 
 client.suggest("дост", compact=True)               # короткая подпись без страны и области
 client.lookup("Z05T9X8")                           # по новому индексу, РКА или старому индексу
+client.lookup("ЖК Хан Тенгри")                     # по названию ЖК: до 5 зданий, в complex — сам комплекс
 client.nearby(lat=51.14006, lon=71.4133, limit=5)  # ближние первыми, у каждого distance_m
 ```
 
-Если код ни к чему не подходит, `lookup` бросает `NotFoundError`.
+Ответ по названию ЖК — `matched_by == "complex"`; в `complex` название, город, область и число объявлений о продаже и аренде, `house_count` — сколько зданий комплекса привязано к реестру. У ответа по коду `complex` — `None`. Если ни код, ни ЖК не нашлись, `lookup` бросает `NotFoundError`.
 
 ## Много адресов
 
@@ -97,7 +98,7 @@ if not result.complete:
 | --- | --- |
 | `AuthenticationError` | 401: нет ключа, ключ неверный или отозван |
 | `PermissionDeniedError` | 403: у аккаунта нет права, например на пакеты |
-| `NotFoundError` | 404: `lookup` ничего не нашел |
+| `NotFoundError` | 404: `lookup` не нашел ни кода, ни ЖК |
 | `InvalidRequestError` | 422: параметр вне диапазона или не распознан; подробности в `errors` |
 | `RateLimitError` | 429: лимит исчерпан; `retry_after` — через сколько секунд повторить |
 | `ServiceUnavailableError` | 503: сервис перегружен |

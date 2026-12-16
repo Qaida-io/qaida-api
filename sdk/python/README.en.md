@@ -71,10 +71,11 @@ for s in client.suggest("алматы абылай х", limit=5):
 
 client.suggest("дост", compact=True)               # a short label without the country and region
 client.lookup("Z05T9X8")                           # by new postcode, RCA or old postcode
+client.lookup("ЖК Хан Тенгри")                     # by residential complex name: up to 5 buildings, the complex in complex
 client.nearby(lat=51.14006, lon=71.4133, limit=5)  # the nearest first, each with distance_m
 ```
 
-When nothing has the code, `lookup` raises `NotFoundError`.
+An answer by complex name has `matched_by == "complex"`; `complex` holds the name, city, region and number of sale and rental listings, `house_count` is how many buildings of the complex are linked to the register. For an answer by code `complex` is `None`. When neither a code nor a complex matches, `lookup` raises `NotFoundError`.
 
 ## Many addresses
 
@@ -97,7 +98,7 @@ if not result.complete:
 | --- | --- |
 | `AuthenticationError` | 401: no key, or the key is wrong or revoked |
 | `PermissionDeniedError` | 403: the account lacks a right, such as batches |
-| `NotFoundError` | 404: `lookup` found nothing |
+| `NotFoundError` | 404: `lookup` found neither a code nor a complex |
 | `InvalidRequestError` | 422: a parameter is out of range or not recognised; details in `errors` |
 | `RateLimitError` | 429: the limit is exhausted; `retry_after` says in how many seconds to retry |
 | `ServiceUnavailableError` | 503: the service is overloaded |

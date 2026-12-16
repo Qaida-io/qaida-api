@@ -177,9 +177,10 @@ class AsyncQaida:
         return result
 
     async def lookup(self, code: str, *, include: IncludeArg = None, exclude: ExcludeArg = None) -> LookupResponse:
-        """Address by new postcode (``Z05T9X8``), RCA (15 digits) or old postcode (4–6 digits).
+        """Address by new postcode (``Z05T9X8``), RCA (15 digits) or old postcode (4–6 digits), or the buildings of a
+        residential complex by its name (``"ЖК Хан Тенгри"``): then ``matched_by == "complex"`` and ``complex`` is set.
 
-        Raises ``NotFoundError`` when nothing has this code.
+        Raises ``NotFoundError`` when nothing has this code or name.
         """
         result: LookupResponse = await self._call(build_lookup(code, include=include, exclude=exclude), LookupResponse)
         return result

@@ -80,7 +80,7 @@ class PermissionDeniedError(APIStatusError):
 
 
 class NotFoundError(APIStatusError):
-    """404: nothing matches the code given to ``lookup``."""
+    """404: nothing matches the code or the residential complex name given to ``lookup``."""
 
 
 class InvalidRequestError(APIStatusError):

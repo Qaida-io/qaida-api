@@ -16,7 +16,7 @@ Python, JavaScript and PHP — in [this repository](https://github.com/Qaida-io/
 |---|---|---|
 | `parse_address` | `/parse`, `/parse/extended`, `/parse/region`, `/parse/city` | Standardizes an address from a free-form string |
 | `suggest_address` | `/suggest`, `/suggest/compact`, `/suggest/extended`, `/suggest/compact/extended`, `/suggest/region`, `/suggest/city` | Suggestions for partial input |
-| `lookup_address` | `/lookup` | Address by new or old postcode or by RCA |
+| `lookup_address` | `/lookup` | Address by new or old postcode or by RCA; buildings of a residential complex by its name |
 | `nearby_addresses` | `/nearby` | Buildings near a point |
 | `parse_addresses_batch` | `POST /parse/batch` | Up to 100 addresses in one request (needs a key with batch access) |
 
@@ -127,6 +127,7 @@ parse_address(q="астана туран 46а кв 12", include="apartment")    
 suggest_address(q="алматы абылай х", limit=5)
 suggest_address(q="алматы достык 89", compact=true)                       # short caption
 lookup_address(q="Z05T9X8")
+lookup_address(q="ЖК Хан Тенгри")                                       # buildings of the complex, the complex in complex
 nearby_addresses(lat=51.14006, lon=71.4133, limit=5)
 parse_addresses_batch(addresses=["алматы достык 89", "астана ташенова 5"], scope="алматы")
 ```
