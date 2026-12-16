@@ -140,6 +140,15 @@ def test_compact_suggest(client):
     assert params == {"q": "алматы достык 89", "limit": 10, "extended": False, "units": True}
 
 
+def test_lookup_takes_a_complex_name_as_is(client):
+    """Название ЖК уходит в /lookup как есть; описание инструмента говорит агенту, что так можно."""
+    fc = client()
+    server.lookup_address("ЖК Хан Тенгри")
+    assert fc.calls[-1][1:3] == ("https://api.qaida.io/lookup", {"q": "ЖК Хан Тенгри"})
+    doc = server.lookup_address.__doc__ or ""
+    assert "ЖК" in doc and "complex" in doc
+
+
 def test_lookup_and_nearby_pass_include(client):
     fc = client()
     server.lookup_address("Z05T9X8", exclude="rca")

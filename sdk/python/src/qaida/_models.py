@@ -623,14 +623,42 @@ class SuggestResponse(_Response[Suggestion]):
         )
 
 
+@dataclass(frozen=True, slots=True)
+class Complex:
+    """The residential complex a ``lookup`` by name found (``complex``); ``adverts``: its sale and rental listings."""
+
+    name: str | None
+    city: str | None
+    region: str | None
+    adverts: int | None
+    raw: Raw = field(default_factory=dict, repr=False, compare=False)
+
+    @classmethod
+    def from_raw(cls, raw: Raw | None) -> Complex | None:
+        if not isinstance(raw, dict):
+            return None
+        return cls(
+            name=raw.get("name"),
+            city=raw.get("city"),
+            region=raw.get("region"),
+            adverts=raw.get("adverts"),
+            raw=raw,
+        )
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class LookupResponse(_Response[Address]):
-    """Answer of ``lookup``: buildings with the code (``matched_by``: postcode, rca or old_postcode)."""
+    """Answer of ``lookup``: buildings with the code or of the residential complex named in the query.
+
+    ``matched_by`` is postcode, rca, old_postcode or complex; ``complex`` is set only for a complex name, up to 5
+    buildings of it are in ``results`` and ``house_count`` counts all its buildings linked to the register.
+    """
 
     query: str
     matched_by: str | None
     house_count: int | None
     results: list[Address]
+    complex: Complex | None
     raw: Raw = field(compare=False)
     request_id: str | None = field(default=None, compare=False)
     rate_limit: RateLimit | None = field(default=None, compare=False)
@@ -644,6 +672,7 @@ class LookupResponse(_Response[Address]):
             matched_by=raw.get("matched_by"),
             house_count=raw.get("house_count"),
             results=[Address.from_raw(r) for r in raw.get("results") or []],
+            complex=Complex.from_raw(raw.get("complex")),
             raw=raw,
             request_id=request_id,
             rate_limit=rate_limit,

@@ -17,7 +17,7 @@ MCP-сервер, который дает ИИ-агентам (Claude Code, Clau
 |---|---|---|
 | `parse_address` | `/parse`, `/parse/extended`, `/parse/region`, `/parse/city` | Стандартизация адреса из свободной строки |
 | `suggest_address` | `/suggest`, `/suggest/compact`, `/suggest/extended`, `/suggest/compact/extended`, `/suggest/region`, `/suggest/city` | Подсказки по частичному вводу |
-| `lookup_address` | `/lookup` | Адрес по новому или старому почтовому индексу или РКА |
+| `lookup_address` | `/lookup` | Адрес по новому или старому почтовому индексу или РКА; здания ЖК по его названию |
 | `nearby_addresses` | `/nearby` | Здания рядом с точкой |
 | `parse_addresses_batch` | `POST /parse/batch` | До 100 адресов одним запросом (нужны ключ и право на пакеты) |
 
@@ -127,6 +127,7 @@ parse_address(q="астана туран 46а кв 12", include="apartment")    
 suggest_address(q="алматы абылай х", limit=5)
 suggest_address(q="алматы достык 89", compact=true)                       # короткая подпись
 lookup_address(q="Z05T9X8")
+lookup_address(q="ЖК Хан Тенгри")                                       # здания ЖК, в complex — сам комплекс
 nearby_addresses(lat=51.14006, lon=71.4133, limit=5)
 parse_addresses_batch(addresses=["алматы достык 89", "астана ташенова 5"], scope="алматы")
 ```

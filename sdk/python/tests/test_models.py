@@ -18,6 +18,7 @@ from qaida._models import (
     BatchResponse,
     BatchResult,
     Building,
+    Complex,
     GeoObject,
     LookupResponse,
     Market,
@@ -196,6 +197,31 @@ def test_lookup_example(example: Example) -> None:
     r = LookupResponse.from_raw(example("/lookup"))
     assert r.matched_by == "postcode" and r.house_count == 1
     assert r.best is not None and r.best.rca == 202100297954282
+
+
+def test_lookup_by_code_has_no_complex(example: Example) -> None:
+    assert LookupResponse.from_raw(example("/lookup")).complex is None
+
+
+def test_lookup_by_complex_name(example: Example) -> None:
+    raw = dict(
+        example("/lookup"),
+        query="ЖК Хан Тенгри",
+        matched_by="complex",
+        house_count=34,
+        complex={"name": "Хан Тенгри", "city": "Алматы", "region": "Алматы", "adverts": 137},
+    )
+    r = LookupResponse.from_raw(raw)
+    assert r.matched_by == "complex" and r.house_count == 34
+    assert r.complex == Complex(name="Хан Тенгри", city="Алматы", region="Алматы", adverts=137)
+    assert r.complex is not None and r.complex.raw is raw["complex"]
+    assert r.best is not None
+
+
+def test_complex_tolerates_missing_and_garbage_fields() -> None:
+    assert Complex.from_raw(None) is None and Complex.from_raw("x") is None  # type: ignore[arg-type]
+    c = Complex.from_raw({"name": "Бастау", "extra": 1})
+    assert c is not None and c.name == "Бастау" and c.city is None and c.adverts is None and c.raw["extra"] == 1
 
 
 def test_nearby_example(example: Example) -> None:

@@ -54,3 +54,14 @@ def test_builders_accept_every_parameter(spec: dict[str, Any]) -> None:
             assert names - {"q"} <= accepted(build_lookup) and "code" in accepted(build_lookup)
         elif path == "/nearby":
             assert names <= accepted(build_nearby)
+
+
+def test_complex_matches_openapi(spec: dict[str, Any]) -> None:
+    """Поля Complex — свойства ComplexInfo, а LookupResponse описания знает поле complex."""
+    import dataclasses
+
+    from qaida import Complex
+
+    schemas = spec["components"]["schemas"]
+    assert "complex" in schemas["LookupResponse"]["properties"]
+    assert {f.name for f in dataclasses.fields(Complex)} - {"raw"} == set(schemas["ComplexInfo"]["properties"])
