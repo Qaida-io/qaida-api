@@ -68,7 +68,7 @@ The script named in the third column lives in each of the folders `examples/curl
 | `GET /suggest/city` | Suggestions inside a city given in `scope` | `suggest_city` (key) |
 | `GET /suggest/extended` | Suggestions across the country; the response has a `search` block | `suggest_extended` |
 | `GET /suggest/compact/extended` | The same with a short caption | `suggest_compact_extended` (key) |
-| `GET /lookup` | Address by new or old postal code, or by RKA | `lookup` |
+| `GET /lookup` | Address by new or old postal code, or by RKA; buildings of a residential complex by its name | `lookup` |
 | `GET /nearby` | Buildings near a point | `nearby` |
 | `GET /demo/parse`, `/demo/suggest`, `/demo/parse/extended`, `/demo/suggest/extended`, `/demo/lookup`, `/demo/nearby` | Open demo, no key | the same scripts without `QAIDA_API_KEY` |
 
