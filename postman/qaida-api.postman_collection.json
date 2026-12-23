@@ -795,6 +795,84 @@
       ]
     },
     {
+      "name": "Недвижимость",
+      "description": "Паспорт объекта недвижимости: площадь, сделки, регистрации, цены за м² и оценка.",
+      "item": [
+        {
+          "name": "GET /report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/report?q=астана проспект туран 46а",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "report"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "астана проспект туран 46а",
+                  "description": "РКА помещения, здания или земельного участка (15–16 цифр; пробелы и дефисы внутри допускаются) или адрес, для квартиры — с номером квартиры. 1–200 символов. Как читается строка — в описании ручки."
+                }
+              ]
+            },
+            "description": "Паспорт объекта недвижимости по РКА или адресу.\n\nПаспорт квартиры, помещения или частного дома: площадь, история сделок, регистрации, медианы цены сделок за м² по дому, улице, району и региону и оценка стоимости. Адрес, коды и сведения о здании — те же, что отдают `/parse` и `/lookup`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200: пример, данные вымышленные (поля дополнительного доступа закрыты «*****»)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/report?q=г. Примерный, улица Вымышленная, дом 1, кв. 45",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "report"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "г. Примерный, улица Вымышленная, дом 1, кв. 45",
+                      "description": "РКА помещения, здания или земельного участка (15–16 цифр; пробелы и дефисы внутри допускаются) или адрес, для квартиры — с номером квартиры. 1–200 символов. Как читается строка — в описании ручки."
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"query\": \"г. Примерный, улица Вымышленная, дом 1, кв. 45\",\n  \"resolved_by\": \"address\",\n  \"object_status\": \"found\",\n  \"unit_status\": \"found\",\n  \"match\": {\n    \"level\": \"house\",\n    \"type\": \"exact\",\n    \"ambiguous\": false,\n    \"corrections\": [],\n    \"unmatched\": []\n  },\n  \"object\": {\n    \"rca\": \"*****\",\n    \"cadastre_number\": \"*****\",\n    \"number\": \"45\",\n    \"kind\": \"Квартира\",\n    \"address_ru\": \"г. Примерный, улица Вымышленная, дом 1\",\n    \"address_kz\": \"Примерный қ., Вымышленная көшесі, 1 үй\",\n    \"area\": \"*****\"\n  },\n  \"codes\": {\n    \"kato\": 711210000,\n    \"rco_street\": 4000000000001,\n    \"rca_building\": 2000000000000001,\n    \"cadastre_number\": \"*****\",\n    \"land_cadastre_number\": \"*****\",\n    \"postcode\": \"A00A0A0\",\n    \"old_postcode\": \"000000\",\n    \"point\": {\n      \"lon\": 71.0,\n      \"lat\": 51.0,\n      \"source\": \"qaida_api\"\n    }\n  },\n  \"building\": {\n    \"year_built\": 2020,\n    \"floors\": 9,\n    \"complex_name\": \"ЖК Примерный\",\n    \"flats_count\": 100,\n    \"non_residential_count\": 4\n  },\n  \"deals\": {\n    \"count\": 3,\n    \"first_date\": \"2024\",\n    \"last_date\": \"2025\",\n    \"before_year_built\": false,\n    \"items\": \"*****\"\n  },\n  \"events\": {\n    \"count\": 1,\n    \"by_document\": \"*****\",\n    \"items\": \"*****\"\n  },\n  \"market\": \"*****\",\n  \"prices\": {\n    \"building\": \"*****\",\n    \"street\": \"*****\",\n    \"kato\": {\n      \"median_m2\": 630000.0,\n      \"n\": 23,\n      \"period\": {\n        \"from\": \"2025-01-01\",\n        \"to\": \"2025-12-31\"\n      }\n    },\n    \"region\": {\n      \"median_m2\": 640000.0,\n      \"n\": 53,\n      \"period\": {\n        \"from\": \"2025-01-01\",\n        \"to\": \"2025-12-31\"\n      }\n    }\n  },\n  \"estimate\": \"*****\",\n  \"sources\": {\n    \"units\": {\n      \"title\": \"Данные о помещениях\",\n      \"updated\": \"2026-01-15\"\n    },\n    \"deals\": {\n      \"title\": \"Сделки\",\n      \"updated\": \"2026-01-15\"\n    },\n    \"events\": {\n      \"title\": \"Регистрации\",\n      \"updated\": \"2026-01-15\"\n    },\n    \"prices\": {\n      \"title\": \"Цены сделок с квартирами\",\n      \"updated\": \"2026-01-15\"\n    },\n    \"deals_max_date\": \"2025-12-31\",\n    \"prices_period\": {\n      \"from\": \"2025-01-01\",\n      \"to\": \"2025-12-31\"\n    }\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Демо",
       "description": "Открытые ручки песочницы qaida.io: без ключа, с лимитами по IP и сокращенным ответом. Для ознакомления, не для интеграции.",
       "item": [
@@ -1289,6 +1367,86 @@
               ],
               "cookie": [],
               "body": "{\n  \"query\": {\n    \"lat\": 51.14006,\n    \"lon\": 71.4133\n  },\n  \"results\": [\n    {\n      \"hierarchy\": [\n        {\n          \"type\": \"ats\",\n          \"kind\": \"country\",\n          \"name_kz\": \"Қазақстан\",\n          \"name_ru\": \"Казахстан\",\n          \"type_kz\": \"Республикасы\",\n          \"type_ru\": \"Республика\"\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"city\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"region\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"district\",\n          \"name_kz\": \"Нұра\",\n          \"name_ru\": \"Нұра\",\n          \"type_kz\": \"Қала ішіндегі аудан\",\n          \"type_ru\": \"Район в городе\",\n          \"rco\": 3000000010287,\n          \"cato\": 711510000\n        },\n        {\n          \"type\": \"geo\",\n          \"kind\": \"street\",\n          \"name_kz\": \"Қабанбай Батыр\",\n          \"name_ru\": \"Қабанбай Батыр\",\n          \"type_kz\": \"Даңғылы\",\n          \"type_ru\": \"Проспект\",\n          \"rco\": 4000000237184\n        },\n        {\n          \"type\": \"building\",\n          \"kind\": \"main\",\n          \"number\": \"11/5\",\n          \"rca\": \"*****\",\n          \"type_kz\": \"Ғимарат\",\n          \"type_ru\": \"Здание\",\n          \"postcode\": \"Z05T9X8\",\n          \"oldPostcode\": \"010000\",\n          \"land_cadastre_number\": \"*****\"\n        }\n      ],\n      \"full_path_rus\": \"Республика Казахстан, город республиканского значения Астана, район Нұра, проспект Қабанбай Батыр, здание 11/5\",\n      \"full_path_kaz\": \"Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Нұра ауданы, Қабанбай Батыр даңғылы, 11/5 ғимарат\",\n      \"point\": [\n        71.41329956054688,\n        51.14006042480469\n      ],\n      \"distance_m\": 0.0,\n      \"shared_point\": 1\n    },\n    {\n      \"hierarchy\": [\n        {\n          \"type\": \"ats\",\n          \"kind\": \"country\",\n          \"name_kz\": \"Қазақстан\",\n          \"name_ru\": \"Казахстан\",\n          \"type_kz\": \"Республикасы\",\n          \"type_ru\": \"Республика\"\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"city\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"region\",\n          \"name_kz\": \"Астана\",\n          \"name_ru\": \"Астана\",\n          \"type_kz\": \"Республикалық маңызы бар қаласы\",\n          \"type_ru\": \"Город республиканского значения\",\n          \"rco\": 3000000008716,\n          \"cato\": 710000000\n        },\n        {\n          \"type\": \"ats\",\n          \"kind\": \"district\",\n          \"name_kz\": \"Нұра\",\n          \"name_ru\": \"Нұра\",\n          \"type_kz\": \"Қала ішіндегі аудан\",\n          \"type_ru\": \"Район в городе\",\n          \"rco\": 3000000010287,\n          \"cato\": 711510000\n        },\n        {\n          \"type\": \"geo\",\n          \"kind\": \"street\",\n          \"name_kz\": \"Қабанбай Батыр\",\n          \"name_ru\": \"Қабанбай Батыр\",\n          \"type_kz\": \"Даңғылы\",\n          \"type_ru\": \"Проспект\",\n          \"rco\": 4000000237184\n        },\n        {\n          \"type\": \"building\",\n          \"kind\": \"main\",\n          \"number\": \"11/4\",\n          \"rca\": \"*****\",\n          \"type_kz\": \"Ғимарат\",\n          \"type_ru\": \"Здание\",\n          \"postcode\": \"Z05P4F8\",\n          \"oldPostcode\": \"010017\",\n          \"land_cadastre_number\": \"*****\"\n        }\n      ],\n      \"full_path_rus\": \"Республика Казахстан, город республиканского значения Астана, район Нұра, проспект Қабанбай Батыр, здание 11/4\",\n      \"full_path_kaz\": \"Қазақстан республикасы, Астана республикалық маңызы бар қаласы, Нұра ауданы, Қабанбай Батыр даңғылы, 11/4 ғимарат\",\n      \"point\": [\n        71.41278076171875,\n        51.14058303833008\n      ],\n      \"distance_m\": 68.5,\n      \"shared_point\": 1\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "GET /demo/report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/demo/report?q=астана проспект туран 46а",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "demo",
+                "report"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "астана проспект туран 46а",
+                  "description": "РКА помещения, здания или земельного участка (15–16 цифр; пробелы и дефисы внутри допускаются) или адрес, для квартиры — с номером квартиры. 1–200 символов. Читается так же, как у `/report`."
+                }
+              ]
+            },
+            "description": "Демо: паспорт объекта недвижимости по РКА или адресу.\n\nОткрытый вариант `/report` для страницы паспорта на qaida.io: без ключа, с лимитом по IP. Запрос читается так же, как у `/report`, тело — ответ `/report` без дополнительного доступа (закрытые поля перечислены в описании `/report`) плюс маски демо.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Ответ — JSON\", function () { pm.response.to.be.json; });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200: пример, данные вымышленные (поля дополнительного доступа закрыты «*****»)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/demo/report?q=г. Примерный, улица Вымышленная, дом 1, кв. 45",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "demo",
+                    "report"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "г. Примерный, улица Вымышленная, дом 1, кв. 45",
+                      "description": "РКА помещения, здания или земельного участка (15–16 цифр; пробелы и дефисы внутри допускаются) или адрес, для квартиры — с номером квартиры. 1–200 символов. Читается так же, как у `/report`."
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"query\": \"г. Примерный, улица Вымышленная, дом 1, кв. 45\",\n  \"resolved_by\": \"address\",\n  \"object_status\": \"found\",\n  \"unit_status\": \"found\",\n  \"match\": {\n    \"level\": \"house\",\n    \"type\": \"exact\",\n    \"ambiguous\": false,\n    \"corrections\": [],\n    \"unmatched\": []\n  },\n  \"object\": {\n    \"rca\": \"*****\",\n    \"cadastre_number\": \"*****\",\n    \"number\": \"45\",\n    \"kind\": \"Квартира\",\n    \"address_ru\": \"г. Примерный, улица Вымышленная, дом 1\",\n    \"address_kz\": \"Примерный қ., Вымышленная көшесі, 1 үй\",\n    \"area\": \"*****\"\n  },\n  \"codes\": {\n    \"kato\": 711210000,\n    \"rco_street\": 4000000000001,\n    \"rca_building\": \"*****\",\n    \"cadastre_number\": \"*****\",\n    \"land_cadastre_number\": \"*****\",\n    \"postcode\": \"A00A0A0\",\n    \"old_postcode\": \"000000\",\n    \"point\": {\n      \"lon\": 71.0,\n      \"lat\": 51.0,\n      \"source\": \"qaida_api\"\n    }\n  },\n  \"building\": {\n    \"year_built\": 2020,\n    \"floors\": 9,\n    \"complex_name\": \"ЖК Примерный\",\n    \"flats_count\": 100,\n    \"non_residential_count\": 4\n  },\n  \"deals\": {\n    \"count\": 3,\n    \"first_date\": \"2024\",\n    \"last_date\": \"2025\",\n    \"before_year_built\": false,\n    \"items\": \"*****\"\n  },\n  \"events\": {\n    \"count\": 1,\n    \"by_document\": \"*****\",\n    \"items\": \"*****\"\n  },\n  \"market\": \"*****\",\n  \"prices\": {\n    \"building\": \"*****\",\n    \"street\": \"*****\",\n    \"kato\": {\n      \"median_m2\": 630000.0,\n      \"n\": 23,\n      \"period\": {\n        \"from\": \"2025-01-01\",\n        \"to\": \"2025-12-31\"\n      }\n    },\n    \"region\": {\n      \"median_m2\": 640000.0,\n      \"n\": 53,\n      \"period\": {\n        \"from\": \"2025-01-01\",\n        \"to\": \"2025-12-31\"\n      }\n    }\n  },\n  \"estimate\": \"*****\",\n  \"sources\": {\n    \"units\": {\n      \"title\": \"Данные о помещениях\",\n      \"updated\": \"2026-01-15\"\n    },\n    \"deals\": {\n      \"title\": \"Сделки\",\n      \"updated\": \"2026-01-15\"\n    },\n    \"events\": {\n      \"title\": \"Регистрации\",\n      \"updated\": \"2026-01-15\"\n    },\n    \"prices\": {\n      \"title\": \"Цены сделок с квартирами\",\n      \"updated\": \"2026-01-15\"\n    },\n    \"deals_max_date\": \"2025-12-31\",\n    \"prices_period\": {\n      \"from\": \"2025-01-01\",\n      \"to\": \"2025-12-31\"\n    }\n  }\n}"
             }
           ]
         }

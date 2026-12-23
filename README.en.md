@@ -18,7 +18,7 @@ This repository holds ready-to-run examples, two [recipes](#recipes), an [OpenAP
 | `recipes/` | Two complete recipes: cleaning a CSV of addresses, and an autocomplete form |
 | `tools/` | Repository checks (`check_repo.py`) and the Postman collection builder (`build_postman.py`) |
 | `mcp/` | MCP server for AI agents (Claude, Cursor and others): parse, suggest, lookup and nearby as tools; needs a key |
-| `sdk/python/` | Python library `qaida` (`pip install qaida`): every keyed endpoint, address fields right on the result, retries and batches of any size; [README](sdk/python/README.en.md) |
+| `sdk/python/` | Python library `qaida` (`pip install qaida`): every keyed endpoint except `/report`, address fields right on the result, retries and batches of any size; [README](sdk/python/README.en.md) |
 
 ## Quick start (no key)
 
@@ -70,7 +70,8 @@ The script named in the third column lives in each of the folders `examples/curl
 | `GET /suggest/compact/extended` | The same with a short caption | `suggest_compact_extended` (key) |
 | `GET /lookup` | Address by new or old postal code, or by RKA; buildings of a residential complex by its name | `lookup` |
 | `GET /nearby` | Buildings near a point | `nearby` |
-| `GET /demo/parse`, `/demo/suggest`, `/demo/parse/extended`, `/demo/suggest/extended`, `/demo/lookup`, `/demo/nearby` | Open demo, no key | the same scripts without `QAIDA_API_KEY` |
+| `GET /report` | A property report by RKA or address: number and years of sale deals, number of registrations and median deal prices per m² | `report` |
+| `GET /demo/parse`, `/demo/suggest`, `/demo/parse/extended`, `/demo/suggest/extended`, `/demo/lookup`, `/demo/nearby`, `/demo/report` | Open demo, no key | the same scripts without `QAIDA_API_KEY` |
 
 ## Reading the response
 

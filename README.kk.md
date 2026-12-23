@@ -69,7 +69,8 @@ export QAIDA_API_KEY=...         # енді сол скрипттер /demo/* о
 | `GET /suggest/compact/extended` | Сол, қысқа мекенжай жолымен | `suggest_compact_extended` (кілт) |
 | `GET /lookup` | Жаңа немесе ескі индекс, РКА бойынша мекенжай; ТҮК ғимараттары оның атауы бойынша | `lookup` |
 | `GET /nearby` | Нүктеге жақын ғимараттар | `nearby` |
-| `GET /demo/parse`, `/demo/suggest`, `/demo/parse/extended`, `/demo/suggest/extended`, `/demo/lookup`, `/demo/nearby` | Ашық демо, кілтсіз | `QAIDA_API_KEY` берілмеген сол скрипттер |
+| `GET /report` | РКА немесе мекенжай бойынша жылжымайтын мүлік нысанының паспорты: сатып алу-сату мәмілелерінің саны мен жылдары, тіркеулер саны және мәмілелердегі 1 м²-ге шаққандағы бағаның медианалары | `report` |
+| `GET /demo/parse`, `/demo/suggest`, `/demo/parse/extended`, `/demo/suggest/extended`, `/demo/lookup`, `/demo/nearby`, `/demo/report` | Ашық демо, кілтсіз | `QAIDA_API_KEY` берілмеген сол скрипттер |
 
 ## Жауапты қалай оқу керек
 

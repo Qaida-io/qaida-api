@@ -56,8 +56,9 @@ def count(code):
 
 
 def example(path):
-    """Пример ответа 200 ручки GET path из описания."""
-    return copy.deepcopy(SPEC['paths'][path]['get']['responses']['200']['content']['application/json']['example'])
+    """Пример ответа 200 ручки GET path из описания; если их несколько (examples), первый — без дополнительного доступа."""
+    content = SPEC['paths'][path]['get']['responses']['200']['content']['application/json']
+    return copy.deepcopy(content['example'] if 'example' in content else next(iter(content['examples'].values()))['value'])
 
 
 def allowed_parameters(method, path):
@@ -142,7 +143,7 @@ def stub_answer(method, path, params, body):
         return 200, parse_answer(path, params)
     if path.startswith(('/suggest', '/demo/suggest')):
         return 200, suggest_answer(path, params)
-    return 200, example(path)               # /lookup, /nearby и их демо: пример из описания как есть
+    return 200, example(path)               # /lookup, /nearby, /report и их демо: пример из описания как есть
 
 
 class Handler(BaseHTTPRequestHandler):

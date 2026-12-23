@@ -7,9 +7,9 @@ info:
     identifier: MIT
   summary: Разбор адреса, подсказки, поиск по коду и по координате
   description: |
-    HTTP-API стандартизации адресов Казахстана. Принимает адрес в свободной форме на русском или казахском — с опечатками, сокращениями и лишними словами — и возвращает иерархию «область → город → улица → здание» с кодами КАТО, РКО и РКА, почтовыми индексами и координатами из государственного адресного регистра. Справочники целиком лежат в памяти, внешних запросов при разборе нет.
+    HTTP-API стандартизации адресов Казахстана. Принимает адрес в свободной форме на русском или казахском — с опечатками, сокращениями и лишними словами — и возвращает иерархию «область → город → улица → здание» с кодами КАТО, РКО и РКА, почтовыми индексами и координатами. Справочники целиком лежат в памяти, внешних запросов при разборе нет.
 
-    В описании только публичные ручки: разбор (`/parse*`), подсказки (`/suggest*`), поиск по коду и по координате (`/lookup`, `/nearby`) и открытое демо (`/demo/*`). Кабинет, карта на сайте и служебные ручки сюда не входят. Полная документация: https://qaida.io/docs. Условия использования: https://qaida.io/terms.
+    В описании только публичные ручки: разбор (`/parse*`), подсказки (`/suggest*`), поиск по коду и по координате (`/lookup`, `/nearby`), паспорт объекта недвижимости (`/report`) и открытое демо (`/demo/*`). Кабинет, карта на сайте и служебные ручки сюда не входят. Полная документация: https://qaida.io/docs. Условия использования: https://qaida.io/terms.
 
     ## Ключ доступа
 
@@ -31,7 +31,7 @@ info:
 
     ## Лимиты
 
-    Частота запросов ограничивается на учетную запись, а не на IP-адрес: все ваши серверы и все пользователи вашего сервиса расходуют один запас. Разбор (`/parse`, `/parse/extended`, уровневые ручки, `/lookup`, `/nearby`), подсказки (все `/suggest*`) и пакетная обработка считаются отдельно. По умолчанию разбор — 2 запроса в секунду со всплеском до 10, подсказки — 5 в секунду со всплеском до 20. После регистрации действуют еще суточные лимиты, их числа — в кабинете. Лимиты и их увеличение — по запросу на qaida@tenzor-ai.com.
+    Частота запросов ограничивается на учетную запись, а не на IP-адрес: все ваши серверы и все пользователи вашего сервиса расходуют один запас. Разбор (`/parse`, `/parse/extended`, уровневые ручки, `/lookup`, `/nearby`, `/report`), подсказки (все `/suggest*`) и пакетная обработка считаются отдельно. По умолчанию разбор — 2 запроса в секунду со всплеском до 10, подсказки — 5 в секунду со всплеском до 20. После регистрации действуют еще суточные лимиты, их числа — в кабинете. Лимиты и их увеличение — по запросу на qaida@tenzor-ai.com.
 
     Сколько осталось, видно по заголовкам ответа `RateLimit-Policy` и `RateLimit` (черновик IETF draft-ietf-httpapi-ratelimit-headers). `RateLimit-Policy: parse-day;q=200;w=86400` — лимит `parse-day`: 200 запросов (`q`) за 86 400 секунд (`w`). `RateLimit: parse-day;a=187;w=41400` — по нему доступно еще 187 запросов (`a`), и ближайшие 41 400 секунд (`w`) больше не станет. На запрос может действовать несколько лимитов, в ответе — тот, по которому осталось меньше всего. Имена лимитов: `parse-day` и `suggest-day` — суточные лимиты аккаунта; `parse-package` и `suggest-package` — оплаченный пакет (`w` в `RateLimit` — секунд до конца пакета, у бессрочного пакета `w` нет); `parse-burst`, `suggest-burst`, `batch-burst` — частота запросов аккаунта; `ip-burst` — запросы с одного IP-адреса с неверным ключом; в демо — `demo-parse-burst` (5 запросов сразу, затем 1 в 2 секунды), `demo-parse-hour` (120 в час), `demo-suggest-burst` (10 сразу, затем 2 в секунду), `demo-suggest-hour` (600 в час). Нет заголовков — на запрос не действует лимит, о котором сообщает сервис. Список имен может пополняться: незнакомое имя читайте так же.
 
@@ -45,7 +45,7 @@ info:
     | --- | --- |
     | 401 | Нет ключа, неверный формат ключа, ключ отозван |
     | 403 | `/parse/batch` без права на пакетную обработку |
-    | 404 | `/lookup`: кода нет в реестре или здание не привязано к улице; ЖК с таким названием нет или его здания не привязаны к реестру |
+    | 404 | `/lookup`: кода нет в реестре или здание не привязано к улице; ЖК с таким названием нет или его здания не привязаны к реестру. `/report` и `/demo/report`: объект не найден (тело — паспорт с `object_status: "not_found"`) |
     | 408 | Тело POST-запроса не пришло за 5 секунд |
     | 413 | Тело запроса больше 256 КБ |
     | 422 | Параметр вне допустимого диапазона, не передан обязательный, не распознан `scope` или значение `include` и `exclude`; в `/parse/batch` — больше 100 адресов |
@@ -70,11 +70,13 @@ info:
     - `market` — цены продажи и аренды за м² (при `include=prices`): вместо объекта приходит строка `"*****"`;
     - РКА квартиры `rca` (при `include=apartment`).
 
-    Принимайте `"*****"` на месте любого из этих полей. Перечень закрытых полей и состав открытых могут меняться: о сокращении бесплатного доступа, об отключении ручки или поля Qaida сообщает письмом на почту аккаунта не позже чем за 14 дней (п. 3.4 Условий).
+    У паспорта объекта (`/report`) свой перечень закрытых полей — он в описании ручки. Принимайте `"*****"` на месте любого из этих полей. Перечень закрытых полей и состав открытых могут меняться: о сокращении бесплатного доступа, об отключении ручки или поля Qaida сообщает письмом на почту аккаунта не позже чем за 14 дней (п. 3.4 Условий).
 
     ## Публичное демо
 
     Ручки `/demo/*` работают без ключа и обслуживают песочницу на https://qaida.io. Они ограничены по IP, отдают сокращенный ответ (без блока `match`; РКА и кадастровые номера — `"*****"`; внутренние идентификаторы `uid` — `null`; цены `market` и атрибуты дома `year_built`, `floors`, `flats_count`, `non_residential_count`, `complex_name` в демо открыты) и по п. 3.5 Условий предназначены только для ознакомления: встраивать их в свои продукты нельзя.
+
+    Паспорт объекта в демо (`/demo/report`) отвечает телом `/report` без дополнительного доступа, поэтому закрытые там поля, в том числе `market`, приходят строкой `"*****"`; этажность и число помещений здания открыты, как в остальном демо. Сверх того в демо закрыт РКА здания, а строка запроса — если это РКА.
   contact:
     name: Qaida
     url: https://qaida.io
@@ -93,6 +95,8 @@ tags:
   description: Подсказки по мере ввода адреса.
 - name: Обратный поиск
   description: Адрес по коду реестра (индекс, РКА) и здания рядом с точкой.
+- name: Недвижимость
+  description: 'Паспорт объекта недвижимости: площадь, сделки, регистрации, цены за м² и оценка.'
 - name: Демо
   description: 'Открытые ручки песочницы qaida.io: без ключа, с лимитами по IP и сокращенным ответом. Для ознакомления, не
     для интеграции.'
@@ -206,7 +210,7 @@ paths:
       - name: units
         in: query
         required: false
-        description: '`true` (по умолчанию) — квартира или офис из строки сверяются с Адресным регистром. `false` — без сверки;
+        description: '`true` (по умолчанию) — квартира или офис из строки сверяются с реестром помещений. `false` — без сверки;
           явно указанный номер помещения остается в `match.requested_unit`.'
         schema:
           type: boolean
@@ -733,7 +737,7 @@ paths:
         in: query
         required: false
         description: '`false` (по умолчанию) — обычные подсказки. `true` — на вводе с квартирой подсказываются квартиры дома
-          из Адресного регистра (`kind = "apartment"`).'
+          из реестра помещений (`kind = "apartment"`).'
         schema:
           type: boolean
           default: false
@@ -847,7 +851,7 @@ paths:
         in: query
         required: false
         description: '`false` (по умолчанию) — обычные подсказки. `true` — на вводе с квартирой подсказываются квартиры дома
-          из Адресного регистра (`kind = "apartment"`).'
+          из реестра помещений (`kind = "apartment"`).'
         schema:
           type: boolean
           default: false
@@ -1493,6 +1497,346 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '503':
           $ref: '#/components/responses/Overloaded'
+  /report:
+    get:
+      operationId: report
+      tags:
+      - Недвижимость
+      summary: Паспорт объекта недвижимости по РКА или адресу
+      description: |-
+        Паспорт квартиры, помещения или частного дома: площадь, история сделок, регистрации, медианы цены сделок за м² по дому, улице, району и региону и оценка стоимости. Адрес, коды и сведения о здании — те же, что отдают `/parse` и `/lookup`.
+
+        **Что передать в `q`.** Строка из 15–16 цифр (пробелы и дефисы внутри допускаются) читается как РКА:
+
+        - начинается с `12` — РКА помещения (`resolved_by: "rca_unit"`);
+        - начинается с `20` или `020` — РКА здания или частного дома (`rca_building`);
+        - начинается с `22` — РКА земельного участка (`rca_plot`): паспорта по участку нет, ответ `404`. Передайте РКА здания или адрес.
+
+        Любая другая строка — адрес (`address`). Чтобы получить квартиру, передайте адрес с номером квартиры: «Город, улица, дом 1, кв. 45».
+
+        **Какой объект описывает ответ** — поле `object_status`:
+
+        - `found` — объект найден: помещение по РКА или по номеру квартиры из адреса. По РКА здания и по адресу без квартиры объектом становится частный дом (если записи есть на сам дом), единственная жилая квартира здания или само здание, если жилых помещений в нем нет, а записи есть;
+        - `building_only` — найдено только здание: помещений несколько, а номер не передан, номер квартиры не найден (тогда `unit_status`) или в здании нет жилых помещений и нет записей о сделках и регистрациях. Блоки `codes`, `building` и `prices` описывают здание, поля помещения пусты, а `deals.count` и `events.count` равны 0: записи самого здания и его помещений в таком ответе не считаются;
+        - `not_found` — объект не найден: ответ `404`, в теле только `query`, `resolved_by`, `object_status`, `sources`, для адреса — `match`, и иногда `reason`.
+
+        **Тот ли это адрес.** Для адреса в ответе есть блок `match` — тот же, что у `/parse`. Адрес подтвержден, если `level` равен `"house"`, `type` не равен `"partial"` и не равен `"ambiguous"`, а `ambiguous` не равно `true`. Иначе паспорт может описывать другой дом, даже при `object_status: "found"`: по строке «улица Ленина 5» без города сервис выбирает город сам. Покажите адрес из ответа человеку или уточните запрос.
+
+        **Два уровня ответа.** Состав ответа зависит от дополнительного доступа аккаунта (раздел «Поля по дополнительному доступу» в описании API). Набор ключей одинаков: закрытое поле остается в ответе, а значение приходит строкой `"*****"` — в том числе вместо `null`, объекта или списка. Без дополнительного доступа:
+
+        - закрыты РКА и кадастровый номер помещения (`object.rca`, `object.cadastre_number`), кадастровые номера здания и участка (`codes.cadastre_number`, `codes.land_cadastre_number`);
+        - закрыты площадь объекта (`object.area`) и список сделок с датами, суммами, площадью и ценой за м² (`deals.items`); число сделок (`deals.count`) открыто;
+        - закрыты список регистраций (`events.items`) и число регистраций по видам документа (`events.by_document`); общее число регистраций (`events.count`) открыто;
+        - закрыты медианы цены за м² по дому и по улице (`prices.building`, `prices.street`) и цены объявлений `market`; медианы района и региона (`prices.kato`, `prices.region`) открыты;
+        - у дат первой и последней сделки остается только год: `deals.first_date`, `deals.last_date` (`"2024"` вместо `"2024-03-01"`);
+        - закрыта оценка стоимости `estimate`, вместе с причиной, если оценки нет;
+        - если запрос — РКА помещения или строка, в которой он есть, поле `query` закрыто; в `match` тогда закрыты обрывки строки.
+
+        Адрес, РКА здания, КАТО, РКО улицы, индексы, координата, год постройки, этажность, число помещений здания и жилой комплекс открыты на обоих уровнях. Даты данных — период медиан и блок `sources` — тоже.
+
+        **Ограничения.** С дополнительным доступом площадь берется из последней записи объекта с известной площадью: сделки или другого документа (`object.area.source`); таких записей нет — `object.area` равно `null`, оценки нет (`reason: "no_area"`). Медианы считаются по сделкам купли-продажи квартир за 12 месяцев по дату `sources.deals_max_date` включительно (`sources.prices_period`), крайние цены не учитываются; уровень публикуется, если осталось не меньше 5 сделок, а район и регион — еще и если ни на одно здание не приходится половина сделок или больше. Для частных домов (и их половин, записанных помещением) площадь в сделках ненадежна: медианы и оценка — `null` с причиной `house_area_unreliable`. Оценка считается только для квартир площадью от 10 до 500 м² (иначе `area_suspicious`), для остальных помещений ее нет (`no_median`). Оценка — площадь, умноженная на медиану первого уровня, где она есть (дом, улица, район, регион); это ориентир, а не отчет оценщика.
+
+        **Сделки и регистрации.** `deals` — только договоры купли-продажи. Дарение, наследство, приватизация, мена, решение суда, ввод дома и другие документы — в `events`; одна регистрация считается один раз. `deals.before_year_built: true` значит, что первая сделка на 2 года и больше раньше года постройки: проверьте адрес и документы. Старые записи чаще привязаны к объекту по адресу, а не по коду (`rca_from`), поэтому возможны ошибки. Ноль или пустой список при `object_status: "found"` значит, что записей нет в данных Qaida, а не что сделок не было; при `building_only` число всегда 0, а список с дополнительным доступом всегда пуст. Без дополнительного доступа `deals.items` и `events.items` — всегда `"*****"`.
+
+        **Коды ответа.** `200` — объект найден (`found`) или найдено только здание (`building_only`). `404` — объект не найден, тело того же вида. `422` — `q` пустой или длиннее 200 символов. `401` — как у остальных ручек. `429` — исчерпан лимит. `503` — сервер перегружен, проверка ключа или поиск адреса временно недоступны; повторите через `Retry-After`.
+
+        **Расход лимитов.** `/report` считается запросом разбора, как `/lookup`. Ответ `200` расходует один запрос суточного лимита или оплаченного пакета разбора (`parse-day`, `parse-package`). Ответ `404` и ошибки в лимит и пакет не засчитываются: остаток в заголовке `RateLimit` уменьшается при приеме запроса, а после ответа `404` возвращается при сверке со счетом сервиса, не позже чем через минуту. Частоту запросов `parse-burst` расходует любой запрос, в том числе с ответом `404`.
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: РКА помещения, здания или земельного участка (15–16 цифр; пробелы и дефисы внутри допускаются) или адрес,
+          для квартиры — с номером квартиры. 1–200 символов. Как читается строка — в описании ручки.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: астана кабанбай батыра 11/5
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportResponse'
+              examples:
+                public:
+                  summary: 'Без дополнительного доступа: квартира по адресу (данные вымышленные)'
+                  value:
+                    query: г. Примерный, улица Вымышленная, дом 1, кв. 45
+                    resolved_by: address
+                    object_status: found
+                    unit_status: found
+                    match:
+                      level: house
+                      type: exact
+                      ambiguous: false
+                      corrections: []
+                      unmatched: []
+                    object:
+                      rca: '*****'
+                      cadastre_number: '*****'
+                      number: '45'
+                      kind: Квартира
+                      address_ru: г. Примерный, улица Вымышленная, дом 1
+                      address_kz: Примерный қ., Вымышленная көшесі, 1 үй
+                      area: '*****'
+                    codes:
+                      kato: 711210000
+                      rco_street: 4000000000001
+                      rca_building: 2000000000000001
+                      cadastre_number: '*****'
+                      land_cadastre_number: '*****'
+                      postcode: A00A0A0
+                      old_postcode: '000000'
+                      point:
+                        lon: 71.0
+                        lat: 51.0
+                        source: qaida_api
+                    building:
+                      year_built: 2020
+                      floors: 9
+                      complex_name: ЖК Примерный
+                      flats_count: 100
+                      non_residential_count: 4
+                    deals:
+                      count: 3
+                      first_date: '2024'
+                      last_date: '2025'
+                      before_year_built: false
+                      items: '*****'
+                    events:
+                      count: 1
+                      by_document: '*****'
+                      items: '*****'
+                    market: '*****'
+                    prices:
+                      building: '*****'
+                      street: '*****'
+                      kato:
+                        median_m2: 630000.0
+                        n: 23
+                        period:
+                          from: '2025-01-01'
+                          to: '2025-12-31'
+                      region:
+                        median_m2: 640000.0
+                        n: 53
+                        period:
+                          from: '2025-01-01'
+                          to: '2025-12-31'
+                    estimate: '*****'
+                    sources:
+                      units:
+                        title: Данные о помещениях
+                        updated: '2026-01-15'
+                      deals:
+                        title: Сделки
+                        updated: '2026-01-15'
+                      events:
+                        title: Регистрации
+                        updated: '2026-01-15'
+                      prices:
+                        title: Цены сделок с квартирами
+                        updated: '2026-01-15'
+                      deals_max_date: '2025-12-31'
+                      prices_period:
+                        from: '2025-01-01'
+                        to: '2025-12-31'
+                extra:
+                  summary: 'С дополнительным доступом: та же квартира (данные вымышленные)'
+                  value:
+                    query: г. Примерный, улица Вымышленная, дом 1, кв. 45
+                    resolved_by: address
+                    object_status: found
+                    unit_status: found
+                    match:
+                      level: house
+                      type: exact
+                      ambiguous: false
+                      corrections: []
+                      unmatched: []
+                    object:
+                      rca: 1200000000000001
+                      cadastre_number: cad-45
+                      number: '45'
+                      kind: Квартира
+                      address_ru: г. Примерный, улица Вымышленная, дом 1
+                      address_kz: Примерный қ., Вымышленная көшесі, 1 үй
+                      area:
+                        value: 50.0
+                        source: deal
+                        date: '2024-03-01'
+                    codes:
+                      kato: 711210000
+                      rco_street: 4000000000001
+                      rca_building: 2000000000000001
+                      cadastre_number: bc-1
+                      land_cadastre_number: lc-1
+                      postcode: A00A0A0
+                      old_postcode: '000000'
+                      point:
+                        lon: 71.0
+                        lat: 51.0
+                        source: qaida_api
+                    building:
+                      year_built: 2020
+                      floors: 9
+                      complex_name: ЖК Примерный
+                      flats_count: 100
+                      non_residential_count: 4
+                    deals:
+                      count: 3
+                      first_date: '2024-03-01'
+                      last_date: '2025-06-01'
+                      before_year_built: false
+                      items:
+                      - date: '2024-03-01'
+                        amount: 30000000
+                        area: 50.0
+                        price_m2: 600000
+                        contract: Договор купли-продажи
+                        rca_from: code
+                      - date: '2025-06-01'
+                        amount: 40000000
+                        area: null
+                        price_m2: null
+                        contract: Договор купли-продажи
+                        rca_from: code
+                      - date: null
+                        amount: 123456789
+                        area: null
+                        price_m2: null
+                        contract: Договор купли-продажи
+                        rca_from: code
+                    events:
+                      count: 1
+                      by_document:
+                        Залог: 1
+                      items:
+                      - date: null
+                        category: Залог
+                        doc_kind: Ипотека
+                        func: b
+                        amount: null
+                        area: null
+                        rca_from: null
+                    market:
+                      sale_m2: 1000000
+                      rent_m2: 7000
+                      sale_source: house
+                      rent_source: house
+                    prices:
+                      building:
+                        median_m2: 610000.0
+                        n: 5
+                        period:
+                          from: '2025-01-01'
+                          to: '2025-12-31'
+                      street:
+                        median_m2: 620000.0
+                        n: 11
+                        period:
+                          from: '2025-01-01'
+                          to: '2025-12-31'
+                      kato:
+                        median_m2: 630000.0
+                        n: 23
+                        period:
+                          from: '2025-01-01'
+                          to: '2025-12-31'
+                      region:
+                        median_m2: 640000.0
+                        n: 53
+                        period:
+                          from: '2025-01-01'
+                          to: '2025-12-31'
+                    estimate:
+                      value: 30500000
+                      level: building
+                      median_m2: 610000.0
+                      n: 5
+                      period:
+                        from: '2025-01-01'
+                        to: '2025-12-31'
+                    sources:
+                      units:
+                        title: Данные о помещениях
+                        updated: '2026-01-15'
+                      deals:
+                        title: Сделки
+                        updated: '2026-01-15'
+                      events:
+                        title: Регистрации
+                        updated: '2026-01-15'
+                      prices:
+                        title: Цены сделок с квартирами
+                        updated: '2026-01-15'
+                      deals_max_date: '2025-12-31'
+                      prices_period:
+                        from: '2025-01-01'
+                        to: '2025-12-31'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 'Объект не найден: тело того же вида, что у `200`, с `object_status: "not_found"` и блоком `sources`,
+            без блоков объекта. Если паспорт объектов на сервере временно отключен, тело — `detail` со строкой. Повторять
+            запрос с той же строкой не нужно.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/ReportResponse'
+                - &id001
+                  $ref: '#/components/schemas/Error'
+              examples:
+                notFound:
+                  summary: Объект не найден (РКА помещения без доп. доступа закрыт маской)
+                  value:
+                    query: '*****'
+                    resolved_by: rca_unit
+                    object_status: not_found
+                    sources:
+                      units:
+                        title: Данные о помещениях
+                        updated: '2026-01-15'
+                      deals:
+                        title: Сделки
+                        updated: '2026-01-15'
+                      events:
+                        title: Регистрации
+                        updated: '2026-01-15'
+                      prices:
+                        title: Цены сделок с квартирами
+                        updated: '2026-01-15'
+                      deals_max_date: '2025-12-31'
+                      prices_period:
+                        from: '2025-01-01'
+                        to: '2025-12-31'
+                disabled:
+                  summary: Паспорт временно отключен
+                  value:
+                    detail: ручка /report не включена
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
   /demo/parse:
     get:
       operationId: demoParse
@@ -1502,7 +1846,7 @@ paths:
       description: |-
         Открытый вариант `/parse` для песочницы на qaida.io: без ключа, с лимитом по IP и сокращенным ответом — без блока `match`, РКА и кадастровые номера приходят строкой `"*****"`, внутренние `uid` не публикуются (`scope.uid` отсутствует). Индексы и координаты остаются. Цены `market` и атрибуты дома (`year_built`, `floors`, `flats_count`, `non_residential_count`, `complex_name`) в демо открыты. До 3 результатов. Параметров `include`, `exclude` и `units` нет. Только для ознакомления: встраивать в свои продукты нельзя.
 
-        **Лимит по IP.** `/demo/parse`, `/demo/parse/extended`, `/demo/lookup` и `/demo/nearby` делят одну корзину: вместимость 120 запросов, пополнение 120 в час. Это не квота за скользящий час. Сверх нее — суточная корзина той же сети: 150 запросов в сутки на четыре ручки. IPv6 считается по сети /64. Лимит исчерпан — `429` с `Retry-After`.
+        **Лимит по IP.** `/demo/parse`, `/demo/parse/extended`, `/demo/lookup`, `/demo/nearby` и `/demo/report` делят одну корзину: вместимость 120 запросов, пополнение 120 в час. Это не квота за скользящий час. Сверх нее — суточная корзина той же сети: 150 запросов в сутки на пять ручек. IPv6 считается по сети /64. Лимит исчерпан — `429` с `Retry-After`.
       parameters:
       - name: q
         in: query
@@ -2124,6 +2468,180 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '503':
           $ref: '#/components/responses/Overloaded'
+  /demo/report:
+    get:
+      operationId: demoReport
+      tags:
+      - Демо
+      summary: 'Демо: паспорт объекта недвижимости по РКА или адресу'
+      description: |-
+        Открытый вариант `/report` для страницы паспорта на qaida.io: без ключа, с лимитом по IP. Запрос читается так же, как у `/report`, тело — ответ `/report` без дополнительного доступа (закрытые поля перечислены в описании `/report`) плюс маски демо:
+
+        - РКА и кадастровые номера не приходят значением нигде в ответе: кроме полей, закрытых у `/report`, строкой `"*****"` приходит и РКА здания `codes.rca_building`; `null` остается `null` — данных нет;
+        - поле `query` и обрывки строки в `match` закрыты, если запрос — РКА помещения, здания или земельного участка или в строке есть число из 12 и более цифр; адрес возвращается как пришел.
+
+        Ключа не нужно. Если заголовок `X-Api-Key` все же передан, ключ проверяется: неверный — `401`; верный ответ не меняет, дополнительный доступ аккаунта в демо не действует.
+
+        **Коды ответа.** `200` — объект найден (`found`) или найдено только здание (`building_only`). `404` — объект не найден, тело того же вида, что у `200`; если паспорт или демо на сервере выключены, тело — `{"detail": "Not found"}`. `422` — `q` пустой или длиннее 200 символов. `429` — исчерпан лимит. `503` — сервер перегружен (с заголовком `Retry-After`: повторите через указанное время) или поиск адреса временно недоступен.
+
+        **Лимит по IP.** Корзины общие с `/demo/parse`: 120 запросов, пополнение 120 в час, и 150 в сутки. Только для ознакомления: встраивать в свои продукты нельзя.
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: РКА помещения, здания или земельного участка (15–16 цифр; пробелы и дефисы внутри допускаются) или адрес,
+          для квартиры — с номером квартиры. 1–200 символов. Читается так же, как у `/report`.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+        example: астана кабанбай батыра 11/5
+      security: []
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoReportResponse'
+              example:
+                query: г. Примерный, улица Вымышленная, дом 1, кв. 45
+                resolved_by: address
+                object_status: found
+                unit_status: found
+                match:
+                  level: house
+                  type: exact
+                  ambiguous: false
+                  corrections: []
+                  unmatched: []
+                object:
+                  rca: '*****'
+                  cadastre_number: '*****'
+                  number: '45'
+                  kind: Квартира
+                  address_ru: г. Примерный, улица Вымышленная, дом 1
+                  address_kz: Примерный қ., Вымышленная көшесі, 1 үй
+                  area: '*****'
+                codes:
+                  kato: 711210000
+                  rco_street: 4000000000001
+                  rca_building: '*****'
+                  cadastre_number: '*****'
+                  land_cadastre_number: '*****'
+                  postcode: A00A0A0
+                  old_postcode: '000000'
+                  point:
+                    lon: 71.0
+                    lat: 51.0
+                    source: qaida_api
+                building:
+                  year_built: 2020
+                  floors: 9
+                  complex_name: ЖК Примерный
+                  flats_count: 100
+                  non_residential_count: 4
+                deals:
+                  count: 3
+                  first_date: '2024'
+                  last_date: '2025'
+                  before_year_built: false
+                  items: '*****'
+                events:
+                  count: 1
+                  by_document: '*****'
+                  items: '*****'
+                market: '*****'
+                prices:
+                  building: '*****'
+                  street: '*****'
+                  kato:
+                    median_m2: 630000.0
+                    n: 23
+                    period:
+                      from: '2025-01-01'
+                      to: '2025-12-31'
+                  region:
+                    median_m2: 640000.0
+                    n: 53
+                    period:
+                      from: '2025-01-01'
+                      to: '2025-12-31'
+                estimate: '*****'
+                sources:
+                  units:
+                    title: Данные о помещениях
+                    updated: '2026-01-15'
+                  deals:
+                    title: Сделки
+                    updated: '2026-01-15'
+                  events:
+                    title: Регистрации
+                    updated: '2026-01-15'
+                  prices:
+                    title: Цены сделок с квартирами
+                    updated: '2026-01-15'
+                  deals_max_date: '2025-12-31'
+                  prices_period:
+                    from: '2025-01-01'
+                    to: '2025-12-31'
+        '404':
+          description: 'Объект не найден: тело того же вида, что у `200`, с `object_status: "not_found"` и блоком `sources`,
+            без блоков объекта. Если паспорт или демо на сервере выключены, тело — `{"detail": "Not found"}`.'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimit-Policy'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/DemoReportResponse'
+                - *id001
+              examples:
+                notFound:
+                  summary: Объект не найден (запрос-РКА закрыт маской)
+                  value:
+                    query: '*****'
+                    resolved_by: rca_unit
+                    object_status: not_found
+                    sources:
+                      units:
+                        title: Данные о помещениях
+                        updated: '2026-01-15'
+                      deals:
+                        title: Сделки
+                        updated: '2026-01-15'
+                      events:
+                        title: Регистрации
+                        updated: '2026-01-15'
+                      prices:
+                        title: Цены сделок с квартирами
+                        updated: '2026-01-15'
+                      deals_max_date: '2025-12-31'
+                      prices_period:
+                        from: '2025-01-01'
+                        to: '2025-12-31'
+                disabled:
+                  summary: Паспорт или демо выключены
+                  value:
+                    detail: Not found
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Overloaded'
   /demo/nearby:
     get:
       operationId: demoNearby
@@ -2347,8 +2865,7 @@ components:
           $ref: '#/components/headers/RateLimit'
       content:
         application/json:
-          schema: &id001
-            $ref: '#/components/schemas/Error'
+          schema: *id001
           example:
             detail: Missing or invalid API key
     BatchForbidden:
@@ -2636,7 +3153,7 @@ components:
         units:
           type: boolean
           default: true
-          description: '`true` (по умолчанию) — квартира или офис из строки сверяются с Адресным регистром. `false` — без
+          description: '`true` (по умолчанию) — квартира или офис из строки сверяются с реестром помещений. `false` — без
             сверки; явно указанный номер помещения остается в `match.requested_unit`.'
     BatchParseResponse:
       description: 'Ответ `/parse/batch`: по элементу на адрес, в том же порядке.'
@@ -3022,6 +3539,764 @@ components:
           - 'null'
           description: 'Победившее прочтение: `H0` — улица по стране, `H1` — без одного слова, `S0`…`S2` — в названной единице,
             `U` — сама единица.'
+    ReportResponse:
+      description: 'Ответ `/report`: паспорт объекта недвижимости. При `object_status: "not_found"` (ответ `404`) в теле только
+        `query`, `resolved_by`, `object_status`, `sources`, для адреса — `match`, и иногда `reason`; остальные блоки есть
+        в каждом ответе `200`. Без дополнительного доступа часть полей приходит строкой `"*****"` (список — в описании ручки).'
+      type: object
+      required:
+      - query
+      - resolved_by
+      - object_status
+      - sources
+      properties:
+        query:
+          type: string
+          description: Строка запроса как пришла. Без дополнительного доступа, если это РКА помещения или он есть внутри строки,
+            — `"*****"`.
+        resolved_by:
+          type: string
+          enum:
+          - rca_unit
+          - rca_building
+          - rca_plot
+          - address
+          description: 'Как прочитан запрос: `rca_unit` — РКА помещения, `rca_building` — РКА здания или частного дома, `rca_plot`
+            — РКА земельного участка, `address` — адрес.'
+        object_status:
+          type: string
+          enum:
+          - found
+          - building_only
+          - not_found
+          description: '`found` — объект найден; `building_only` — найдено только здание; `not_found` — не найдено ничего
+            (ответ `404`).'
+        unit_status:
+          type: string
+          enum:
+          - found
+          - not_found
+          - no_data
+          - ambiguous
+          description: 'Только для адреса с номером квартиры: `found` — квартира найдена; `not_found` — такого номера в здании
+            нет; `ambiguous` — номер подходит к нескольким помещениям; `no_data` — по зданию нет данных о помещениях. Для
+            остальных запросов поля нет.'
+        reason:
+          type: string
+          const: no_building
+          description: 'Почему объект не найден: `no_building` — адрес найден не до здания. В остальных ответах поля нет.'
+        match:
+          $ref: '#/components/schemas/Match'
+          description: 'Насколько найденный адрес соответствует запросу, как у `/parse`. Только для адреса: у запроса по РКА
+            поля нет. Если `type` равен `partial` или `ambiguous` либо `ambiguous` равно `true`, проверьте адрес: это может
+            быть другой дом.'
+        object:
+          $ref: '#/components/schemas/ReportObject'
+          description: 'Сам объект: помещение или частный дом.'
+        codes:
+          $ref: '#/components/schemas/ReportCodes'
+          description: Коды здания (КАТО, РКО, РКА, кадастровые номера), почтовые индексы и координата.
+        building:
+          $ref: '#/components/schemas/ReportBuilding'
+          description: Сведения о здании.
+        deals:
+          $ref: '#/components/schemas/ReportDeals'
+          description: Сделки купли-продажи объекта.
+        events:
+          $ref: '#/components/schemas/ReportEvents'
+          description: 'Регистрации по объекту, кроме сделок купли-продажи: наследство, дарение, приватизация, ввод в эксплуатацию
+            и другие.'
+        market:
+          anyOf:
+          - $ref: '#/components/schemas/Market'
+          - type: 'null'
+          - $ref: '#/components/schemas/Masked'
+          description: Цены объявлений о продаже и аренде за м², тот же объект, что `market` у `/parse` при `include=prices`;
+            `null`, если цен нет. Без дополнительного доступа — `"*****"`.
+        prices:
+          $ref: '#/components/schemas/ReportPrices'
+          description: 'Медианы цены сделок за м² по уровням: дом, улица, район, регион.'
+        estimate:
+          anyOf:
+          - $ref: '#/components/schemas/ReportEstimate'
+          - $ref: '#/components/schemas/Masked'
+          description: 'Оценка стоимости: площадь объекта, умноженная на медиану цены за м². Без дополнительного доступа —
+            `"*****"`.'
+        sources:
+          $ref: '#/components/schemas/ReportSources'
+          description: Источники данных и их даты. Есть в каждом ответе, в том числе в `404`.
+    ReportObject:
+      description: 'Объект паспорта: помещение или частный дом. При `building_only` РКА, кадастровый номер, вид и площадь
+        — `null` (закрытые поля без дополнительного доступа — `"*****"`), номер — из запроса, если он там был.'
+      type: object
+      required:
+      - rca
+      - cadastre_number
+      - number
+      - kind
+      - address_ru
+      - address_kz
+      - area
+      properties:
+        rca:
+          anyOf:
+          - type:
+            - integer
+            - 'null'
+          - $ref: '#/components/schemas/Masked'
+          description: РКА объекта; `null`, если найдено только здание. Без дополнительного доступа — `"*****"`.
+        cadastre_number:
+          anyOf:
+          - type:
+            - string
+            - 'null'
+          - $ref: '#/components/schemas/Masked'
+          description: Кадастровый номер помещения; у многих помещений `null`. Без дополнительного доступа — `"*****"`.
+        number:
+          type:
+          - string
+          - 'null'
+          description: 'Номер квартиры или помещения: из данных о помещениях или, если помещение не найдено, из запроса.'
+        kind:
+          type:
+          - string
+          - 'null'
+          description: 'Вид объекта: «Квартира», «Комната», «Нежилое помещение», «Частный дом» и другие; `null`, если вид
+            неизвестен.'
+        address_ru:
+          type:
+          - string
+          - 'null'
+          description: Полный адрес здания на русском.
+        address_kz:
+          type:
+          - string
+          - 'null'
+          description: Полный адрес здания на казахском.
+        area:
+          anyOf:
+          - $ref: '#/components/schemas/ReportArea'
+          - $ref: '#/components/schemas/Masked'
+          - type: 'null'
+          description: Площадь объекта из записи о сделке или регистрации; `null`, если она нигде не указана. Без дополнительного
+            доступа — `"*****"`.
+    ReportArea:
+      description: Площадь объекта из последней записи, где она указана.
+      type: object
+      required:
+      - value
+      - source
+      - date
+      properties:
+        value:
+          type: number
+          description: Площадь, м², до сотых.
+        source:
+          type: string
+          enum:
+          - deal
+          - registration
+          description: 'Откуда площадь: `deal` — договор купли-продажи, `registration` — другой документ (дарение, наследство,
+            ввод дома).'
+        date:
+          type:
+          - string
+          - 'null'
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          description: Дата этой записи, `ГГГГ-ММ-ДД`; `null`, если дата неизвестна.
+    ReportCodes:
+      description: Коды и привязка к месту — по зданию объекта.
+      type: object
+      required:
+      - kato
+      - rco_street
+      - rca_building
+      - cadastre_number
+      - land_cadastre_number
+      - postcode
+      - old_postcode
+      - point
+      properties:
+        kato:
+          type:
+          - integer
+          - 'null'
+          description: Код КАТО самой мелкой административной единицы адреса (район города, село).
+        rco_street:
+          type:
+          - integer
+          - 'null'
+          description: РКО улицы или территории.
+        rca_building:
+          type:
+          - integer
+          - 'null'
+          description: РКА здания.
+        cadastre_number:
+          anyOf:
+          - type:
+            - string
+            - 'null'
+          - $ref: '#/components/schemas/Masked'
+          description: Кадастровый номер здания. Без дополнительного доступа — `"*****"`.
+        land_cadastre_number:
+          anyOf:
+          - type:
+            - string
+            - 'null'
+          - $ref: '#/components/schemas/Masked'
+          description: Кадастровый номер земельного участка под зданием. Без дополнительного доступа — `"*****"`.
+        postcode:
+          type:
+          - string
+          - 'null'
+          description: Новый почтовый индекс здания.
+        old_postcode:
+          type:
+          - string
+          - 'null'
+          description: 'Старый почтовый индекс: 6 цифр.'
+        point:
+          anyOf:
+          - $ref: '#/components/schemas/ReportPoint'
+          - type: 'null'
+          description: Координата здания; `null`, если здание не найдено.
+    ReportPoint:
+      description: Координата здания.
+      type: object
+      required:
+      - lon
+      - lat
+      - source
+      properties:
+        lon:
+          type:
+          - number
+          - 'null'
+          description: Долгота, градусы.
+        lat:
+          type:
+          - number
+          - 'null'
+          description: Широта, градусы.
+        source:
+          type: string
+          const: qaida_api
+          description: 'Источник: `qaida_api` — та же координата, что в ответе `/parse` и `/lookup`.'
+    ReportBuilding:
+      description: Здание, в котором находится объект, — те же поля, что `building_info` у `/parse`.
+      type: object
+      required:
+      - year_built
+      - floors
+      - complex_name
+      - flats_count
+      - non_residential_count
+      properties:
+        year_built:
+          type:
+          - integer
+          - 'null'
+          description: Год постройки.
+        floors:
+          type:
+          - integer
+          - 'null'
+          description: Этажность.
+        complex_name:
+          type:
+          - string
+          - 'null'
+          description: Название жилого комплекса, если здание в него входит.
+        flats_count:
+          type:
+          - integer
+          - 'null'
+          description: Число квартир и комнат в здании.
+        non_residential_count:
+          type:
+          - integer
+          - 'null'
+          description: Число нежилых помещений в здании.
+    ReportDeals:
+      description: Сделки купли-продажи объекта. Долевая сделка (несколько собственников) считается одной. Дарение, наследство,
+        приватизация и другие документы — в `events`.
+      type: object
+      required:
+      - count
+      - first_date
+      - last_date
+      - before_year_built
+      - items
+      properties:
+        count:
+          type: integer
+          description: 'Число сделок, включая сделки с неизвестной датой. Ноль значит, что сделок нет в данных Qaida, а не
+            что их не было. При `object_status: "building_only"` всегда 0, даже если записи есть у здания или его помещений.'
+        first_date:
+          type:
+          - string
+          - 'null'
+          pattern: ^\d{4}(-\d{2}-\d{2})?$
+          description: Дата первой сделки, `ГГГГ-ММ-ДД`; без дополнительного доступа — только год. `null`, если дат нет.
+        last_date:
+          type:
+          - string
+          - 'null'
+          pattern: ^\d{4}(-\d{2}-\d{2})?$
+          description: Дата последней сделки, `ГГГГ-ММ-ДД`; без дополнительного доступа — только год. `null`, если дат нет.
+        before_year_built:
+          type:
+          - boolean
+          - 'null'
+          description: '`true` — первая сделка на 2 года и больше раньше года постройки `building.year_built`: проверьте адрес
+            и документы, запись могла попасть к объекту по ошибке. `null`, если год постройки или дата сделки неизвестны.'
+        items:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/ReportDeal'
+            type: array
+          - $ref: '#/components/schemas/Masked'
+          description: Сделки по дате, сделки с неизвестной датой — в конце. С дополнительным доступом — пустой список, если
+            сделок нет или найдено только здание (`building_only`); без него — всегда `"*****"`.
+    ReportDeal:
+      description: Одна сделка.
+      type: object
+      required:
+      - date
+      - amount
+      - area
+      - price_m2
+      - contract
+      - rca_from
+      properties:
+        date:
+          type:
+          - string
+          - 'null'
+          description: Дата регистрации, `ГГГГ-ММ-ДД`; `null`, если неизвестна.
+        amount:
+          type:
+          - integer
+          - 'null'
+          description: Сумма по договору, тенге; `null`, если не указана.
+        area:
+          type:
+          - number
+          - 'null'
+          description: Площадь в сделке, м²; `null`, если не указана.
+        price_m2:
+          type:
+          - integer
+          - 'null'
+          description: 'Цена за м², тенге: сумма, деленная на площадь; `null`, если нет суммы или площади.'
+        contract:
+          type: string
+          description: Вид договора, без номеров и дат.
+        rca_from:
+          type: string
+          enum:
+          - code
+          - registry
+          - address
+          description: 'Как сделка привязана к объекту: `code` — РКА указан в записи сделки; `registry` — РКА найден сопоставлением
+            записей о сделке и об объекте; `address` — по адресу из записи сделки.'
+    ReportEvents:
+      description: Регистрации по объекту, кроме сделок купли-продажи.
+      type: object
+      required:
+      - count
+      - by_document
+      - items
+      properties:
+        count:
+          type: integer
+          description: 'Число регистраций. Ноль значит, что в данных Qaida таких записей нет, а не что регистраций не было.
+            При `object_status: "building_only"` всегда 0, даже если записи есть у здания или его помещений.'
+        by_document:
+          anyOf:
+          - additionalProperties:
+              type: integer
+            propertyNames:
+              enum:
+              - Прочее
+              - Наследство
+              - Дарение
+              - Приватизация
+              - Мена
+              - Решение суда
+              - Залог
+              - Передача в собственность
+              - Ввод в эксплуатацию
+              - Легализация
+            type: object
+          - $ref: '#/components/schemas/Masked'
+          description: 'Число регистраций по виду документа: «Наследство», «Дарение», «Приватизация», «Мена», «Решение суда»,
+            «Залог», «Ввод в эксплуатацию», «Легализация», «Передача в собственность», «Прочее» (в том числе записи без названия
+            документа). В ответе только виды, которые встретились. Без дополнительного доступа — `"*****"`.'
+        items:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/ReportEvent'
+            type: array
+          - $ref: '#/components/schemas/Masked'
+          description: Регистрации по дате, с неизвестной датой — в конце. С дополнительным доступом — пустой список, если
+            регистраций нет или найдено только здание (`building_only`); без него — всегда `"*****"`.
+    ReportEvent:
+      description: Одна регистрация.
+      type: object
+      required:
+      - date
+      - category
+      - doc_kind
+      - func
+      - amount
+      - area
+      - rca_from
+      properties:
+        date:
+          type:
+          - string
+          - 'null'
+          description: Дата регистрации, `ГГГГ-ММ-ДД`; `null`, если неизвестна.
+        category:
+          type: string
+          enum:
+          - Прочее
+          - Наследство
+          - Дарение
+          - Приватизация
+          - Мена
+          - Решение суда
+          - Залог
+          - Передача в собственность
+          - Ввод в эксплуатацию
+          - Легализация
+          description: Вид документа, как в `by_document`.
+        doc_kind:
+          type:
+          - string
+          - 'null'
+          description: Название документа без номеров, дат и частей в скобках, до 80 символов; `null`, если не указано.
+        func:
+          type:
+          - string
+          - 'null'
+          description: Назначение, указанное в записи о регистрации; `null`, если не указано.
+        amount:
+          type:
+          - integer
+          - 'null'
+          description: Сумма в документе, тенге; `null`, если не указана.
+        area:
+          type:
+          - number
+          - 'null'
+          description: Площадь в документе, м²; `null`, если не указана.
+        rca_from:
+          type:
+          - string
+          - 'null'
+          enum:
+          - code
+          - registry
+          - address
+          - null
+          description: 'Как запись привязана к объекту: значения как у `deals.items[].rca_from`; `null`, если не указано.'
+    ReportPrices:
+      description: Медианы цены за м² по сделкам купли-продажи квартир за 12 месяцев по дату `sources.deals_max_date` включительно
+        (`sources.prices_period`). Уровень — `null`, если сделок на нем меньше 5 или код уровня неизвестен.
+      type: object
+      required:
+      - building
+      - street
+      - kato
+      - region
+      properties:
+        building:
+          anyOf:
+          - $ref: '#/components/schemas/ReportPriceLevel'
+          - $ref: '#/components/schemas/Masked'
+          - type: 'null'
+          description: По зданию объекта. Без дополнительного доступа — `"*****"`.
+        street:
+          anyOf:
+          - $ref: '#/components/schemas/ReportPriceLevel'
+          - $ref: '#/components/schemas/Masked'
+          - type: 'null'
+          description: По улице здания. Без дополнительного доступа — `"*****"`.
+        kato:
+          anyOf:
+          - $ref: '#/components/schemas/ReportPriceLevel'
+          - type: 'null'
+          description: 'По району (административной единице `codes.kato`). `null` и тогда, когда половина сделок района или
+            больше — в одном здании: такая медиана слишком сильно зависела бы от этих сделок.'
+        region:
+          anyOf:
+          - $ref: '#/components/schemas/ReportPriceLevel'
+          - type: 'null'
+          description: По области или городу республиканского значения. `null` по тем же правилам, что у `kato`.
+    ReportPriceLevel:
+      description: 'Медиана одного уровня. Для частного дома — `{"median_m2": null, "reason": "house_area_unreliable"}`: площадь
+        в сделках с домами ненадежна.'
+      type: object
+      required:
+      - median_m2
+      properties:
+        median_m2:
+          type:
+          - number
+          - 'null'
+          description: Медиана цены за м², тенге; `null` для частного дома.
+        n:
+          type: integer
+          description: Сколько сделок вошло в медиану.
+        period:
+          $ref: '#/components/schemas/ReportPeriod'
+          description: Окно сделок, то же, что `sources.prices_period`.
+        reason:
+          type: string
+          const: house_area_unreliable
+          description: 'Почему медианы нет: `house_area_unreliable` — объект — частный дом или его половина.'
+    ReportEstimate:
+      description: 'Оценка стоимости объекта: площадь, умноженная на медиану. Если оценки нет, в объекте только `value: null`
+        и `reason`.'
+      type: object
+      required:
+      - value
+      properties:
+        value:
+          type:
+          - integer
+          - 'null'
+          description: Оценка, тенге; `null`, если оценки нет.
+        level:
+          type: string
+          enum:
+          - building
+          - street
+          - kato
+          - region
+          description: 'Уровень медианы — первый, где она есть: `building`, `street`, `kato` или `region`.'
+        median_m2:
+          type: number
+          description: Медиана, по которой посчитана оценка, тенге за м².
+        n:
+          type: integer
+          description: Сколько сделок в этой медиане.
+        period:
+          $ref: '#/components/schemas/ReportPeriod'
+          description: Окно сделок этой медианы.
+        reason:
+          type: string
+          enum:
+          - no_area
+          - area_suspicious
+          - house_area_unreliable
+          - no_median
+          description: 'Почему оценки нет: `no_area` — площадь неизвестна; `area_suspicious` — площадь квартиры вне 10–500
+            м²; `house_area_unreliable` — частный дом; `no_median` — нет медианы на нужных уровнях или объект не квартира.'
+    ReportPeriod:
+      description: Период дат включительно.
+      type: object
+      required:
+      - from
+      - to
+      properties:
+        from:
+          type: string
+          description: Первый день, `ГГГГ-ММ-ДД`.
+        to:
+          type: string
+          description: Последний день, `ГГГГ-ММ-ДД`.
+    ReportSources:
+      description: Источники данных паспорта и их даты; одинаковы на обоих уровнях доступа.
+      type: object
+      required:
+      - units
+      - deals
+      - events
+      - prices
+      - deals_max_date
+      - prices_period
+      properties:
+        units:
+          $ref: '#/components/schemas/ReportSource'
+          description: Данные о помещениях.
+        deals:
+          $ref: '#/components/schemas/ReportSource'
+          description: Сделки.
+        events:
+          $ref: '#/components/schemas/ReportSource'
+          description: Регистрации.
+        prices:
+          $ref: '#/components/schemas/ReportSource'
+          description: Медианы цены за м².
+        deals_max_date:
+          type:
+          - string
+          - 'null'
+          description: Дата, по которую учтены сделки, `ГГГГ-ММ-ДД`; отдельные сделки и регистрации могут быть новее.
+        prices_period:
+          $ref: '#/components/schemas/ReportPeriod'
+          description: 'Окно медиан: 12 месяцев до `deals_max_date` включительно.'
+    ReportSource:
+      description: Один источник.
+      type: object
+      required:
+      - title
+      - updated
+      properties:
+        title:
+          type: string
+          description: Название источника.
+        updated:
+          type:
+          - string
+          - 'null'
+          description: Дата обновления данных источника у Qaida, `ГГГГ-ММ-ДД`; `null`, если неизвестна.
+    DemoReportResponse:
+      description: 'Ответ `/demo/report`: тело `ReportResponse` без дополнительного доступа плюс маски демо. РКА и кадастровые
+        номера приходят строкой `"*****"` (или `null`, если данных нет).'
+      type: object
+      required:
+      - query
+      - resolved_by
+      - object_status
+      - sources
+      properties:
+        query:
+          type: string
+          description: Строка запроса как пришла. Если это РКА помещения, здания или земельного участка или в строке есть
+            число из 12 и более цифр — `"*****"`.
+        resolved_by:
+          type: string
+          enum:
+          - rca_unit
+          - rca_building
+          - rca_plot
+          - address
+          description: 'Как прочитан запрос: `rca_unit` — РКА помещения, `rca_building` — РКА здания или частного дома, `rca_plot`
+            — РКА земельного участка, `address` — адрес.'
+        object_status:
+          type: string
+          enum:
+          - found
+          - building_only
+          - not_found
+          description: '`found` — объект найден; `building_only` — найдено только здание; `not_found` — не найдено ничего
+            (ответ `404`).'
+        unit_status:
+          type: string
+          enum:
+          - found
+          - not_found
+          - no_data
+          - ambiguous
+          description: 'Только для адреса с номером квартиры: `found` — квартира найдена; `not_found` — такого номера в здании
+            нет; `ambiguous` — номер подходит к нескольким помещениям; `no_data` — по зданию нет данных о помещениях. Для
+            остальных запросов поля нет.'
+        reason:
+          type: string
+          const: no_building
+          description: 'Почему объект не найден: `no_building` — адрес найден не до здания. В остальных ответах поля нет.'
+        match:
+          $ref: '#/components/schemas/Match'
+          description: 'Насколько найденный адрес соответствует запросу, как у `/parse`. Только для адреса: у запроса по РКА
+            поля нет. Если `type` равен `partial` или `ambiguous` либо `ambiguous` равно `true`, проверьте адрес: это может
+            быть другой дом.'
+        object:
+          $ref: '#/components/schemas/ReportObject'
+          description: 'Сам объект: помещение или частный дом.'
+        codes:
+          $ref: '#/components/schemas/DemoReportCodes'
+          description: Коды здания, почтовые индексы и координата; РКА и кадастровые номера закрыты.
+        building:
+          $ref: '#/components/schemas/ReportBuilding'
+          description: Сведения о здании.
+        deals:
+          $ref: '#/components/schemas/ReportDeals'
+          description: Сделки купли-продажи объекта.
+        events:
+          $ref: '#/components/schemas/ReportEvents'
+          description: 'Регистрации по объекту, кроме сделок купли-продажи: наследство, дарение, приватизация, ввод в эксплуатацию
+            и другие.'
+        market:
+          anyOf:
+          - $ref: '#/components/schemas/Market'
+          - type: 'null'
+          - $ref: '#/components/schemas/Masked'
+          description: Цены объявлений о продаже и аренде за м², тот же объект, что `market` у `/parse` при `include=prices`;
+            `null`, если цен нет. Без дополнительного доступа — `"*****"`.
+        prices:
+          $ref: '#/components/schemas/ReportPrices'
+          description: 'Медианы цены сделок за м² по уровням: дом, улица, район, регион.'
+        estimate:
+          anyOf:
+          - $ref: '#/components/schemas/ReportEstimate'
+          - $ref: '#/components/schemas/Masked'
+          description: 'Оценка стоимости: площадь объекта, умноженная на медиану цены за м². Без дополнительного доступа —
+            `"*****"`.'
+        sources:
+          $ref: '#/components/schemas/ReportSources'
+          description: Источники данных и их даты. Есть в каждом ответе, в том числе в `404`.
+    DemoReportCodes:
+      description: Коды и привязка к месту — по зданию объекта. В демо РКА здания тоже закрыт.
+      type: object
+      required:
+      - kato
+      - rco_street
+      - rca_building
+      - cadastre_number
+      - land_cadastre_number
+      - postcode
+      - old_postcode
+      - point
+      properties:
+        kato:
+          type:
+          - integer
+          - 'null'
+          description: Код КАТО самой мелкой административной единицы адреса (район города, село).
+        rco_street:
+          type:
+          - integer
+          - 'null'
+          description: РКО улицы или территории.
+        rca_building:
+          anyOf:
+          - $ref: '#/components/schemas/Masked'
+          - type: 'null'
+          description: 'РКА здания: в демо `"*****"`; `null`, если здание не найдено.'
+        cadastre_number:
+          anyOf:
+          - type:
+            - string
+            - 'null'
+          - $ref: '#/components/schemas/Masked'
+          description: Кадастровый номер здания. Без дополнительного доступа — `"*****"`.
+        land_cadastre_number:
+          anyOf:
+          - type:
+            - string
+            - 'null'
+          - $ref: '#/components/schemas/Masked'
+          description: Кадастровый номер земельного участка под зданием. Без дополнительного доступа — `"*****"`.
+        postcode:
+          type:
+          - string
+          - 'null'
+          description: Новый почтовый индекс здания.
+        old_postcode:
+          type:
+          - string
+          - 'null'
+          description: 'Старый почтовый индекс: 6 цифр.'
+        point:
+          anyOf:
+          - $ref: '#/components/schemas/ReportPoint'
+          - type: 'null'
+          description: Координата здания; `null`, если здание не найдено.
     Point:
       description: 'Координата `[lon, lat]`: долгота первой, как в GeoJSON, а не «широта, долгота». Точность около метра.
         Если координаты нет, приходит `[null, null]`.'
@@ -3059,9 +4334,10 @@ components:
             → «102/41», «7 2» → «7/2»); `name` — прежнее имя города («актюбинск» → «актобе»). Клиент должен принимать и другие
             значения.
     Match:
-      description: Насколько ответ соответствует вводу; по нему решают, принимать ли адрес автоматически. Адрес подтвержден
-        до здания, если `level` равен `"house"`, а `type` не равен `"partial"`. В `/demo/*`, `/lookup` и `/nearby` блока нет
-        (`null` или отсутствует).
+      description: 'Насколько ответ соответствует вводу; по нему решают, принимать ли адрес автоматически. Адрес подтвержден
+        до здания, если `level` равен `"house"`, а `type` не равен `"partial"`. Для `/report` правило строже: `type` не равен
+        и `"ambiguous"`, а `ambiguous` не равно `true`. В `/demo/*` (кроме `/demo/report`), `/lookup` и `/nearby` блока нет
+        (`null` или отсутствует).'
       type: object
       required:
       - level
@@ -3295,16 +4571,15 @@ components:
             - integer
             - 'null'
           - $ref: '#/components/schemas/Masked'
-          description: Число квартир и комнат в здании по Адресному регистру, только при `include=building_info`. Поле по
-            дополнительному доступу.
+          description: Число квартир и комнат в здании, только при `include=building_info`. Поле по дополнительному доступу.
         non_residential_count:
           anyOf:
           - type:
             - integer
             - 'null'
           - $ref: '#/components/schemas/Masked'
-          description: Число нежилых помещений, офисов и встроенных помещений в здании по Адресному регистру, только при `include=building_info`.
-            `null` в обоих счетчиках — регистр не знает ни одного помещения здания; число в одном и `0` в другом — помещения
+          description: Число нежилых помещений, офисов и встроенных помещений в здании, только при `include=building_info`.
+            `null` в обоих счетчиках — реестр не знает ни одного помещения здания; число в одном и `0` в другом — помещения
             есть, но одного вида. Поле по дополнительному доступу.
     ApartmentNode:
       description: 'Узел иерархии: квартира, офис или другое помещение из строки. Приходит последним, только при `include=apartment`

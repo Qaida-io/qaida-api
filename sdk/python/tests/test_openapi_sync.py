@@ -8,6 +8,9 @@ from typing import Any, get_args
 from qaida._routes import ROUTES, build_batch, build_lookup, build_nearby, build_parse, build_suggest
 from qaida._types import Exclude, Include, ScopeLevel
 
+# Ручки описания, которых в библиотеке пока нет.
+NOT_IN_LIBRARY = {"/report"}
+
 
 def _operations(spec: dict[str, Any]) -> dict[str, set[str]]:
     operations: dict[str, set[str]] = {}
@@ -25,8 +28,9 @@ def _operations(spec: dict[str, Any]) -> dict[str, set[str]]:
 
 def test_paths_and_parameters_match_openapi(spec: dict[str, Any]) -> None:
     operations = _operations(spec)
-    assert set(ROUTES) == set(operations)
-    for path, names in operations.items():
+    assert set(ROUTES) == set(operations) - NOT_IN_LIBRARY
+    for path in ROUTES:
+        names = operations[path]
         assert ROUTES[path] == names, path
 
 
