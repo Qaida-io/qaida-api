@@ -30,6 +30,9 @@ OPTIONS_KEYS = {'params', 'body', 'retries'}      # ключи настроек 
 MASK = '*****'
 EXTRA_FIELDS = ('cadastre_number', 'land_cadastre_number', 'floors', 'flats_count', 'non_residential_count', 'market')
 DEMO_MASKED = ('rca', 'cadastre_number', 'land_cadastre_number')   # живое демо цены и атрибуты дома отдает открытыми
+# Паспорт объекта: этажность и число квартир здесь открыты, закрыты другие поля (описание /report, «Два уровня ответа»).
+REPORT_MASKED = ('object.rca', 'object.cadastre_number', 'object.area', 'codes.cadastre_number', 'codes.land_cadastre_number',
+                 'deals.items', 'events.by_document', 'events.items', 'market', 'prices.building', 'prices.street', 'estimate')
 README_FILES = {'en': 'README.en.md', 'ru': 'README.md', 'kk': 'README.kk.md'}
 CLONE = 'git clone https://github.com/qaida-io/qaida-api && cd qaida-api/examples'
 
@@ -111,6 +114,18 @@ def unmasked(node, keys, where='', apartment_rca=False):
     return found
 
 
+def report_unmasked(answer, demo):
+    """Поля паспорта, которые должны быть закрыты и не закрыты; в демо закрыта еще и РКА здания."""
+    found = []
+    for path in REPORT_MASKED + (('codes.rca_building',) if demo else ()):
+        value = answer
+        for key in path.split('.'):
+            value = value[key]
+        if value != MASK:
+            found.append('.' + path)
+    return found
+
+
 def check_postman_masks():
     """В сохраненных ответах ручек с ключом поля доп. доступа закрыты; у демо закрыты РКА и кадастровые номера."""
     collection = json.loads(COLLECTION.read_text(encoding='utf8'))
@@ -123,7 +138,9 @@ def check_postman_masks():
         demo = item['name'].split(' ', 1)[1].startswith('/demo/')
         for response in item.get('response', []):
             keys, apartment = (DEMO_MASKED, False) if demo else (EXTRA_FIELDS, True)
-            for where in unmasked(json.loads(response['body']), keys, apartment_rca=apartment):
+            answer = json.loads(response['body'])
+            report = item['name'].endswith('/report')
+            for where in report_unmasked(answer, demo) if report else unmasked(answer, keys, apartment_rca=apartment):
                 problem(f'Postman: «{item["name"]}», ответ «{response["name"]}» — поле не закрыто маской: {where}')
     auth = {entry['key']: entry['value'] for entry in collection['auth']['apikey']}
     if collection['auth']['type'] != 'apikey' or auth != {'key': 'X-Api-Key', 'value': '{{apiKey}}', 'in': 'header'}:

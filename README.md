@@ -18,7 +18,7 @@ Qaida — HTTP-API адресов Казахстана. Принимает ад�
 | `recipes/` | Два законченных рецепта: чистка CSV с адресами и форма с автодополнением |
 | `tools/` | Проверки репозитория (`check_repo.py`) и сборка коллекции Postman (`build_postman.py`) |
 | `mcp/` | MCP-сервер для ИИ-агентов (Claude, Cursor и другие): разбор, подсказки, поиск по коду и по координате как инструменты; нужен ключ |
-| `sdk/python/` | Python-библиотека `qaida` (`pip install qaida`): все ручки с ключом, поля адреса прямо на результате, повторы и пакеты любого размера; [README](sdk/python/README.md) |
+| `sdk/python/` | Python-библиотека `qaida` (`pip install qaida`): все ручки с ключом, кроме `/report`, поля адреса прямо на результате, повторы и пакеты любого размера; [README](sdk/python/README.md) |
 
 ## Быстрый старт (без ключа)
 
@@ -70,7 +70,8 @@ export QAIDA_API_KEY=...         # теперь те же скрипты зов�
 | `GET /suggest/compact/extended` | То же с короткой подписью | `suggest_compact_extended` (ключ) |
 | `GET /lookup` | Адрес по новому или старому индексу, по РКА; здания ЖК по его названию | `lookup` |
 | `GET /nearby` | Здания рядом с точкой | `nearby` |
-| `GET /demo/parse`, `/demo/suggest`, `/demo/parse/extended`, `/demo/suggest/extended`, `/demo/lookup`, `/demo/nearby` | Открытое демо, без ключа | те же скрипты без `QAIDA_API_KEY` |
+| `GET /report` | Паспорт объекта недвижимости по РКА или адресу: число и годы сделок купли-продажи, число регистраций и медианы цены сделок за м² | `report` |
+| `GET /demo/parse`, `/demo/suggest`, `/demo/parse/extended`, `/demo/suggest/extended`, `/demo/lookup`, `/demo/nearby`, `/demo/report` | Открытое демо, без ключа | те же скрипты без `QAIDA_API_KEY` |
 
 ## Как читать ответ
 
