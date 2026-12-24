@@ -1,4 +1,4 @@
-"""Подсказки с поиском по стране: GET /suggest/extended (без ключа — /demo/suggest/extended)."""
+"""Подсказки с поиском по стране: GET /suggest/extended."""
 from qaida import call
 
 # Города в строке нет: улицы и дома берутся по всей стране.

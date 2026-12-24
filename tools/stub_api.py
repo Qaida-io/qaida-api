@@ -2,20 +2,21 @@
 """Локальная заглушка Qaida API: примеры и рецепты проверяются без единого запроса к боевому API.
 
     python3 tools/stub_api.py [--port 8766]                      # заглушка
-    python3 tools/stub_api.py --proxy https://api.qaida.io       # прокси к живому демо с лимитами (для расписания)
+    python3 tools/stub_api.py --proxy https://api.qaida.io       # прокси к живому API с паузами (для расписания)
 
 Заглушка (по умолчанию). Ответы берутся из примеров openapi/qaida-public-v1.json; для ручек без примера собираются из
-ближайшего. Запрос проверяется по описанию: неизвестный параметр или пропущенный обязательный — 422, ручка без /demo
-без заголовка X-Api-Key (подойдет любой) — 401. Параметры для проверки рецептов:
+ближайшего. Запрос проверяется по описанию: неизвестный параметр или пропущенный обязательный — 422, запрос
+без заголовка X-Api-Key (подойдет любой) — 401, ручка /demo/* — 403: демо отвечает только страницам
+qaida.io. Параметры для проверки рецептов:
   --forbid-batch      /parse/batch отвечает 403, как у ключа без права на пакеты;
   --throttle-first N  первые N запросов получают 429 с Retry-After: 1;
   --test-hooks        для тестов MCP: в ответ 200 добавляется поле _stub_key (ключ запроса), на каждый ответ ставится
                       cookie, как у Cloudflare; q=stub-status-401|429|502 отвечает этим кодом, q=stub-redirect — 307
                       на другой адрес (http://localhost:<порт>/_stub/caught), который записывает пришедший ключ.
 
-Прокси (--proxy URL). Пропускает запросы к живому API и держит лимиты демо: пауза не меньше --interval секунд между
-запросами (по умолчанию 2,2: не больше 0,5 запроса в секунду), не больше --max-requests запросов за запуск (по умолчанию 100,
-у демо 120 в час). Ответ 429: ждет Retry-After и повторяет один раз; повторный 429, Retry-After дольше двух минут, сетевая
+Прокси (--proxy URL). Пропускает запросы к живому API с ключом из запроса и держит лимиты: пауза не меньше --interval секунд между
+запросами (по умолчанию 2,2: не больше 0,5 запроса в секунду), не больше --max-requests запросов за запуск (по умолчанию 100).
+Ответ 429: ждет Retry-After и повторяет один раз; повторный 429, Retry-After дольше двух минут, сетевая
 ошибка или исчерпанный бюджет записываются как сбой.
 
 Сводка по запросам: GET /_stub/summary. Только стандартная библиотека.
@@ -96,7 +97,7 @@ def add_include(results, params):
 
 
 def parse_answer(path, params):
-    answer = example(path if path.startswith('/demo/') else '/parse')       # у демо свой пример: ответ короче
+    answer = example('/parse')
     answer['query'] = params['q']
     if params.get('scope'):               # параметр scope: ответ говорит, как он понят
         answer['scope'], answer['scope_conflict'] = scope_info(params['scope']), False
@@ -109,10 +110,7 @@ def parse_answer(path, params):
 
 def suggest_answer(path, params):
     compact = path.startswith('/suggest/compact')
-    if path.startswith('/demo/'):
-        answer = example(path)
-    else:
-        answer = example('/suggest/compact' if compact else '/suggest/city' if path in ('/suggest/city', '/suggest/region') else '/suggest')
+    answer = example('/suggest/compact' if compact else '/suggest/city' if path in ('/suggest/city', '/suggest/region') else '/suggest')
     answer['query'] = params['q']
     if path in ('/suggest/city', '/suggest/region'):
         answer['scope'] = scope_info(params['scope'])
@@ -139,11 +137,11 @@ def stub_answer(method, path, params, body):
     if method == 'POST':
         answer = batch_answer(body)
         return (200, answer) if answer else (422, {'detail': [{'type': 'value_error', 'loc': ['body', 'addresses'], 'msg': 'от 1 до 100 адресов'}]})
-    if path.startswith(('/parse', '/demo/parse')):
+    if path.startswith('/parse'):
         return 200, parse_answer(path, params)
-    if path.startswith(('/suggest', '/demo/suggest')):
+    if path.startswith('/suggest'):
         return 200, suggest_answer(path, params)
-    return 200, example(path)               # /lookup, /nearby, /report и их демо: пример из описания как есть
+    return 200, example(path)               # /lookup, /nearby, /report: пример из описания как есть
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -197,7 +195,9 @@ class Handler(BaseHTTPRequestHandler):
         problems += [{'type': 'extra_forbidden', 'loc': ['query', name], 'msg': 'Extra inputs are not permitted'} for name in sorted(set(params) - every)]
         if problems:
             return self.send_error_body(422, {'detail': problems})
-        if not url.path.startswith('/demo/') and not self.headers.get('X-Api-Key'):
+        if url.path.startswith('/demo/'):
+            return self.send_error_body(403, {'detail': 'Демо работает только на сайте qaida.io'})
+        if not self.headers.get('X-Api-Key'):
             return self.send_error_body(401, {'detail': 'Invalid or missing API key'})
         hook = params.get('q', '') if options.test_hooks else ''
         if hook.startswith('stub-status-') and hook[len('stub-status-'):] in HOOK_ERRORS:
@@ -274,7 +274,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     global options
-    arguments = argparse.ArgumentParser(description='Локальная заглушка Qaida API или прокси к живому демо с лимитами')
+    arguments = argparse.ArgumentParser(description='Локальная заглушка Qaida API или прокси к живому API с лимитами')
     arguments.add_argument('--port', type=int, default=8766)
     arguments.add_argument('--forbid-batch', action='store_true')
     arguments.add_argument('--throttle-first', type=int, default=0, metavar='N')

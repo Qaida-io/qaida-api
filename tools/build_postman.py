@@ -21,9 +21,7 @@ SPEC = ROOT / 'openapi' / 'qaida-public-v1.json'
 COLLECTION = ROOT / 'postman' / 'qaida-api.postman_collection.json'
 
 NAME_KEYED = '200: пример (поля дополнительного доступа закрыты «*****»)'
-NAME_DEMO = '200: пример демо (как отдает живое демо)'
 NAME_REPORT = '200: пример, данные вымышленные (поля дополнительного доступа закрыты «*****»)'
-REPORT_PATHS = ('/report', '/demo/report')
 
 
 def items(nodes):
@@ -60,11 +58,11 @@ def build():
             continue
         original = copy.deepcopy(item['request'])
         set_query(original, example)
-        if path not in REPORT_PATHS:
+        if path != '/report':
             item['request'] = copy.deepcopy(original)
         original.pop('description', None)
         item['response'] = [{
-            'name': NAME_REPORT if path in REPORT_PATHS else NAME_DEMO if path.startswith('/demo/') else NAME_KEYED,
+            'name': NAME_REPORT if path == '/report' else NAME_KEYED,
             'originalRequest': original,
             'status': 'OK',
             'code': 200,

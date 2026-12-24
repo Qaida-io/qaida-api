@@ -20,12 +20,13 @@ This repository holds ready-to-run examples, two [recipes](#recipes), an [OpenAP
 | `mcp/` | MCP server for AI agents (Claude, Cursor and others): parse, suggest, lookup and nearby as tools; needs a key |
 | `sdk/python/` | Python library `qaida` (`pip install qaida`): every keyed endpoint except `/report`, address fields right on the result, retries and batches of any size; [README](sdk/python/README.en.md) |
 
-## Quick start (no key)
+## Quick start
 
-Without `QAIDA_API_KEY` the examples call the open demo (`/demo/*`): no key, limited per IP, shortened response. The demo is for getting acquainted only — do not build it into your product (Terms of Use, clause 3.5).
+You need an API key. A free one is issued in your account after you register at <https://qaida.io>; the home page there also lets you try the API without a key. Pass the key in the `X-Api-Key` header on every request. It is secret: call the API from your server, not from a browser page.
 
 ```bash
 git clone https://github.com/qaida-io/qaida-api && cd qaida-api/examples
+export QAIDA_API_KEY=...
 ./curl/parse.sh
 python3 python/parse.py          # Python 3.8+, standard library only
 node javascript/parse.mjs        # Node.js 18+
@@ -35,19 +36,12 @@ php php/parse.php                # PHP 8+ with the curl extension
 Or by hand:
 
 ```bash
-curl -G https://api.qaida.io/demo/parse --data-urlencode "q=астана кабанбай батыра 11/5" -d top_k=1
+curl -G https://api.qaida.io/parse -H "X-Api-Key: $QAIDA_API_KEY" --data-urlencode "q=астана кабанбай батыра 11/5" -d top_k=1
 ```
 
-## With an API key
+Without `QAIDA_API_KEY` the scripts print where to get a key and call nothing. The open demo (`/demo/*`) serves only the pages of qaida.io: a request from code gets `403`.
 
-Register at <https://qaida.io> and take the key in your account. Pass it in the `X-Api-Key` header on every request except `/demo/*`. The key is secret: call the API from your server, not from a browser page.
-
-```bash
-export QAIDA_API_KEY=...         # then the same scripts call /parse, /suggest, ... instead of /demo/*
-./curl/parse.sh
-```
-
-`POST /parse/batch` (up to 100 addresses per request) needs a separate right, enabled on request to qaida@tenzor-ai.com; it has no demo variant. The scripts marked "key" in the table below have none either: without `QAIDA_API_KEY` they print "Задайте QAIDA_API_KEY" (set QAIDA_API_KEY) and call nothing.
+`POST /parse/batch` (up to 100 addresses per request) needs a separate right, enabled on request to qaida@tenzor-ai.com.
 
 ## Endpoints
 
@@ -56,22 +50,21 @@ The script named in the third column lives in each of the folders `examples/curl
 | Endpoint | What it does | Script |
 | --- | --- | --- |
 | `GET /parse` | Standardize one address | `parse` |
-| `GET /parse` with `include` | Extra data: prices, year and floors, the apartment | `parse_include` (key) |
+| `GET /parse` with `include` | Extra data: prices, year and floors, the apartment | `parse_include` |
 | `GET /parse/region` | The same inside a region given in `scope` (required) | — |
-| `GET /parse/city` | The same inside a city given in `scope` (required) | `parse_city` (key) |
+| `GET /parse/city` | The same inside a city given in `scope` (required) | `parse_city` |
 | `GET /parse/extended` | A street without a city is searched across the whole country; the response has a `search` block | `parse_extended` |
-| `POST /parse/batch` | Up to 100 addresses at once | `batch` (key) |
+| `POST /parse/batch` | Up to 100 addresses at once | `batch` |
 | `GET /suggest` | Suggestions while the user types | `suggest` |
-| `GET /suggest` with `units=true` | The apartments of a building among the suggestions | `suggest_units` (key) |
-| `GET /suggest/compact` | The same suggestions with a short caption | `suggest_compact` (key) |
+| `GET /suggest` with `units=true` | The apartments of a building among the suggestions | `suggest_units` |
+| `GET /suggest/compact` | The same suggestions with a short caption | `suggest_compact` |
 | `GET /suggest/region` | Suggestions inside a region given in `scope` | — |
-| `GET /suggest/city` | Suggestions inside a city given in `scope` | `suggest_city` (key) |
+| `GET /suggest/city` | Suggestions inside a city given in `scope` | `suggest_city` |
 | `GET /suggest/extended` | Suggestions across the country; the response has a `search` block | `suggest_extended` |
-| `GET /suggest/compact/extended` | The same with a short caption | `suggest_compact_extended` (key) |
+| `GET /suggest/compact/extended` | The same with a short caption | `suggest_compact_extended` |
 | `GET /lookup` | Address by new or old postal code, or by RKA; buildings of a residential complex by its name | `lookup` |
 | `GET /nearby` | Buildings near a point | `nearby` |
 | `GET /report` | A property report by RKA or address: number and years of sale deals, number of registrations and median deal prices per m² | `report` |
-| `GET /demo/parse`, `/demo/suggest`, `/demo/parse/extended`, `/demo/suggest/extended`, `/demo/lookup`, `/demo/nearby`, `/demo/report` | Open demo, no key | the same scripts without `QAIDA_API_KEY` |
 
 ## Reading the response
 
@@ -87,11 +80,11 @@ Rate limits are per account, not per IP. Retry only `429` (header `Retry-After`)
 
 ## Recipes
 
-Small complete programs on top of the API: standard library only, nothing to install. Without a key both recipes run on the open demo.
+Small complete programs on top of the API: standard library only, nothing to install. Both need a key in `QAIDA_API_KEY`.
 
 | Recipe | What it does |
 | --- | --- |
-| [`recipes/csv-clean`](recipes/csv-clean) | Python: reads a CSV with an address column and appends the standard address, KATO, RKA, postal code, coordinate and match grade. With a key it sends batches of 100 through `/parse/batch`, or one by one through `/parse` if the key has no batch right; it retries `429` and `503` by `Retry-After`. Without a key it takes the first 5 rows |
+| [`recipes/csv-clean`](recipes/csv-clean) | Python: reads a CSV with an address column and appends the standard address, KATO, RKA, postal code, coordinate and match grade. It sends batches of 100 through `/parse/batch`, or one by one through `/parse` if the key has no batch right; it retries `429` and `503` by `Retry-After` |
 | [`recipes/autocomplete-form`](recipes/autocomplete-form) | Node.js: an input with suggestions. A server on the built-in `http` proxies `/suggest` and `/parse`; the key is read from the environment and never reaches the browser |
 
 ```bash

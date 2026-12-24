@@ -1,5 +1,5 @@
 <?php
-// Подсказки с поиском по стране: GET /suggest/extended (без ключа — /demo/suggest/extended).
+// Подсказки с поиском по стране: GET /suggest/extended.
 require __DIR__ . '/qaida.php';
 
 // Города в строке нет: улицы и дома берутся по всей стране.

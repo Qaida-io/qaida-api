@@ -5,9 +5,8 @@
 
 Только стандартная библиотека (Python 3.8+).
 
-QAIDA_API_KEY не задан — разбор идет в открытое демо /demo/parse, берутся первые 5 строк (лимит демо — 120 запросов
-в час с одного IP). Задан — в боевые ручки: пачками по 100 адресов через /parse/batch, а если у ключа нет права на
-пакетную обработку (403) — по одному через /parse. Ответы 429 и 503 повторяются после паузы Retry-After.
+Ключ API берется из QAIDA_API_KEY. Адреса идут пачками по 100 через /parse/batch, а если у ключа нет права на пакетную
+обработку (403) — по одному через /parse. Ответы 429 и 503 повторяются после паузы Retry-After.
 """
 import argparse
 import csv
@@ -22,7 +21,6 @@ import urllib.request
 BASE = os.environ.get('QAIDA_API_URL', 'https://api.qaida.io')
 KEY = os.environ.get('QAIDA_API_KEY')
 
-DEMO_ROWS = 5        # сколько строк берем без ключа
 BATCH_SIZE = 100     # максимум адресов в одном /parse/batch
 PAUSE = 0.5          # пауза между одиночными запросами: лимит ключа на /parse — 2 запроса в секунду
 MAX_WAIT = 60        # дольше этого Retry-After не ждем: лимит исчерпан, повторите позже
@@ -36,11 +34,11 @@ class BatchForbidden(Exception):
 
 
 def request(path, params=None, body=None, retries=5):
-    """GET (или POST с телом body) на ручку path; без ключа ходит в /demo<path>. Повторяет только 429 и 503."""
-    url = BASE + ('' if KEY else '/demo') + path
+    """GET (или POST с телом body) на ручку path. Повторяет только 429 и 503."""
+    url = BASE + path
     if params:
         url += '?' + urllib.parse.urlencode(params)
-    headers = {'X-Api-Key': KEY} if KEY else {}
+    headers = {'X-Api-Key': KEY}
     data = None
     if body is not None:
         data = json.dumps(body).encode('utf-8')
@@ -88,7 +86,7 @@ def flatten(result):
     kato = next((node['cato'] for node in reversed(nodes) if node['type'] == 'ats' and node.get('cato')), '')
     building = next((node for node in nodes if node['type'] == 'building'), {})
     lon, lat = result['point']                      # порядок [lon, lat], как в GeoJSON
-    match = result.get('match') or {}               # в демо блока match нет
+    match = result.get('match') or {}
     return {
         'full_path_rus': result.get('full_path_rus', ''),
         'kato': kato,
@@ -108,6 +106,8 @@ def main():
     arguments.add_argument('--column', default='address', help='название столбца с адресом (по умолчанию address)')
     arguments.add_argument('--scope', help='город или область для всех строк: название, код КАТО или UID')
     options = arguments.parse_args()
+    if not KEY:
+        sys.exit('Задайте QAIDA_API_KEY: бесплатный ключ выдается в кабинете https://qaida.io')
 
     with open(options.input, encoding='utf-8-sig', newline='') as source:
         reader = csv.DictReader(source)
@@ -116,10 +116,6 @@ def main():
         fieldnames = reader.fieldnames + [name for name in COLUMNS if name not in reader.fieldnames]
         rows = list(reader)
 
-    if not KEY and len(rows) > DEMO_ROWS:
-        print(f'QAIDA_API_KEY не задан: демо, берем первые {DEMO_ROWS} строк из {len(rows)}', file=sys.stderr)
-        rows = rows[:DEMO_ROWS]
-
     # Пустые и слишком длинные адреса API не принимает: строка остается с пустыми столбцами.
     todo = [index for index, row in enumerate(rows) if 1 <= len((row[options.column] or '').strip()) <= MAX_LENGTH]
     addresses = [rows[index][options.column].strip() for index in todo]
@@ -127,7 +123,7 @@ def main():
         print(f'Пропущено пустых или длиннее {MAX_LENGTH} знаков: {len(rows) - len(todo)}', file=sys.stderr)
 
     results = []
-    use_batch = bool(KEY)
+    use_batch = True
     while len(results) < len(addresses):
         start = len(results)
         if use_batch:
@@ -154,8 +150,7 @@ def main():
 
     found = sum(1 for result in results if result is not None)
     confirmed = sum(1 for row in rows if row['match_level'] == 'house' and row['match_type'] != 'partial')
-    print(f'Готово: {options.output}. Найдено {found} из {len(rows)}', end='')
-    print(f', подтверждено до здания {confirmed}.' if KEY else ' (в демо подтверждение до здания не отдается).')
+    print(f'Готово: {options.output}. Найдено {found} из {len(rows)}, подтверждено до здания {confirmed}.')
 
 
 if __name__ == '__main__':

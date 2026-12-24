@@ -1,27 +1,26 @@
 <?php
 // Минимальный клиент Qaida API на расширении curl (PHP 8+).
 //
-// QAIDA_API_KEY не задан — вызовы идут в открытое демо /demo/* (без ключа, лимит по IP, сокращенный ответ);
-// задан — в боевые ручки с заголовком X-Api-Key. Ключ держите на сервере, не в коде страницы.
+// Ключ API берется из QAIDA_API_KEY и уходит в заголовке X-Api-Key; без ключа пример печатает подсказку и ничего не вызывает.
+// Ключ держите на сервере, не в коде страницы.
 
 const BASE = 'https://api.qaida.io';
 
-function qaida_key(): ?string
-{
-    $key = getenv('QAIDA_API_KEY');
-    return $key === false || $key === '' ? null : $key;
+if (!getenv('QAIDA_API_KEY')) {
+    fwrite(STDERR, "Задайте QAIDA_API_KEY: бесплатный ключ выдается в кабинете https://qaida.io\n");
+    exit(1);
 }
 
-// GET (или POST с телом $body) на ручку $path; без ключа ходит в /demo$path.
+// GET (или POST с телом $body) на ручку $path.
 // Таймаут 5 секунд. Повторяет только 429 и 503, выждав Retry-After: остальные коды при повторе вернутся теми же.
 function qaida_call(string $path, array $params = [], ?array $body = null, int $retries = 3): array
 {
     $base = getenv('QAIDA_API_URL') ?: BASE;
-    $url = $base . (qaida_key() ? '' : '/demo') . $path;
+    $url = $base . $path;
     if ($params) {
         $url .= '?' . http_build_query($params); // кириллица кодируется здесь
     }
-    $headers = qaida_key() ? ['X-Api-Key: ' . qaida_key()] : [];
+    $headers = ['X-Api-Key: ' . getenv('QAIDA_API_KEY')];
     for ($attempt = 1; ; $attempt++) {
         $retryAfter = 1;
         $curl = curl_init($url);
@@ -56,7 +55,7 @@ function qaida_call(string $path, array $params = [], ?array $body = null, int $
 }
 
 // Адрес подтвержден до здания: match.level === 'house' и match.type !== 'partial'.
-// В демо блока match нет — там вернется null.
+// Блок match убран параметром exclude=match — вернется null.
 function qaida_confirmed(array $result): ?bool
 {
     $match = $result['match'] ?? null;
