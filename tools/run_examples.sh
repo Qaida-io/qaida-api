@@ -2,9 +2,10 @@
 # Запускает примеры и рецепты. Два режима:
 #   tools/run_examples.sh stub   (по умолчанию) локальная заглушка tools/stub_api.py: к боевому API ни одного запроса.
 #                                Так проверяют pull request, push и любые локальные пробы.
-#   tools/run_examples.sh live   проходной прокси к живому демо /demo/*: пауза между запросами не меньше 2,2 с
-#                                (не больше 0,5 запроса в секунду), не больше 100 запросов за запуск; ответ 429 — ждем
-#                                Retry-After и повторяем один раз, повторный 429 — сбой. Только по расписанию и вручную.
+#   tools/run_examples.sh live   проходной прокси к живому API с ключом из QAIDA_API_KEY (без права на пакеты): пауза между
+#                                запросами не меньше 2,2 с (не больше 0,5 запроса в секунду), не больше 100 запросов за
+#                                запуск; ответ 429 — ждем Retry-After и повторяем один раз, повторный 429 — сбой. Запросы
+#                                тратят суточный лимит ключа. Только по расписанию и вручную.
 # Все примеры и рецепты ходят по адресу из QAIDA_API_URL; здесь он указывает на заглушку или прокси.
 set -u
 mode="${1:-stub}"
@@ -16,9 +17,14 @@ pids=()
 failed=0
 cleanup() { for pid in "${pids[@]:-}"; do [ -n "$pid" ] && kill "$pid" 2>/dev/null; done; rm -rf "$work"; }
 trap cleanup EXIT
-unset QAIDA_API_KEY
 limiter=$(command -v timeout || command -v gtimeout || true)
-stub_key="stub-key-for-local-checks"
+if [ "$mode" = live ]; then
+  key="${QAIDA_API_KEY:-}"
+  [ -n "$key" ] || { echo "Режиму live нужен ключ в QAIDA_API_KEY" >&2; exit 2; }
+else
+  key="stub-key-for-local-checks"
+fi
+unset QAIDA_API_KEY      # примеры получают ключ явно: заодно проверяем их запуск без ключа
 
 fail() { echo "::error::$*"; failed=1; }
 
@@ -42,7 +48,7 @@ run_ok() {      # run_ok ПОДПИСЬ КОМАНДА...
   elif [ -z "$output" ] || echo "$output" | grep -q '^{"detail"'; then fail "$label: пустой вывод или ошибка API"; fi
 }
 
-# Скрипт, которому нужен ключ, без ключа печатает подсказку и выходит с кодом 1, ничего не вызывая.
+# Без ключа скрипт печатает подсказку и выходит с кодом 1, ничего не вызывая.
 run_needs_key() {
   local label="$1"; shift
   local output code
@@ -60,13 +66,9 @@ run_language() {   # run_language ЯЗЫК РАСШИРЕНИЕ ЗАПУСК...
   local file
   for file in *."$extension"; do
     case "$file" in _*|qaida.*) continue ;; esac
-    if grep -q 'Задайте QAIDA_API_KEY' "$file"; then
-      run_needs_key "$language/$file" "$@" "$file"
-      [ "$mode" = stub ] && QAIDA_API_KEY="$stub_key" run_ok "$language/$file (с ключом)" "$@" "$file"
-    else
-      run_ok "$language/$file (демо, без ключа)" "$@" "$file"
-      [ "$mode" = stub ] && QAIDA_API_KEY="$stub_key" run_ok "$language/$file (с ключом)" "$@" "$file"
-    fi
+    run_needs_key "$language/$file" "$@" "$file"
+    case "$mode/$file" in live/batch.*) continue ;; esac      # пакетам нужно отдельное право
+    QAIDA_API_KEY="$key" run_ok "$language/$file" "$@" "$file"
   done
 }
 
@@ -86,32 +88,28 @@ check_csv() {   # check_csv ПОДПИСЬ ФАЙЛ
 run_recipes() {
   cd "$root/recipes" || return
   echo "::group::recipes/csv-clean"
+  run_needs_key "csv-clean" python3 csv-clean/clean.py csv-clean/input.csv "$work/no-key.csv"
+  QAIDA_API_KEY="$key" run_ok "csv-clean" python3 csv-clean/clean.py csv-clean/input.csv "$work/clean.csv"
+  check_csv "csv-clean" "$work/clean.csv"
   if [ "$mode" = stub ]; then
-    QAIDA_API_KEY="$stub_key" run_ok "csv-clean (с ключом, пачки)" python3 csv-clean/clean.py csv-clean/input.csv "$work/batch.csv"
-    check_csv "csv-clean с ключом" "$work/batch.csv"
     # Ключ без права на пакеты (403) и одно 429 с Retry-After: откат на /parse и повтор.
     start_api $((port + 1)) --forbid-batch --throttle-first 1
-    QAIDA_API_URL="http://127.0.0.1:$((port + 1))" QAIDA_API_KEY="$stub_key" run_ok "csv-clean (откат на /parse, повтор после 429)" python3 csv-clean/clean.py csv-clean/input.csv "$work/single.csv"
+    QAIDA_API_URL="http://127.0.0.1:$((port + 1))" QAIDA_API_KEY="$key" run_ok "csv-clean (откат на /parse, повтор после 429)" python3 csv-clean/clean.py csv-clean/input.csv "$work/single.csv"
     check_csv "csv-clean без права на пакеты" "$work/single.csv"
   fi
-  run_ok "csv-clean (демо, без ключа)" python3 csv-clean/clean.py csv-clean/input.csv "$work/demo.csv"
-  check_csv "csv-clean без ключа" "$work/demo.csv"
   echo "::endgroup::"
 
   echo "::group::recipes/autocomplete-form"
-  local form_port=$((port + 2)) form_pid mode_key
-  for mode_key in "" "$stub_key"; do
-    [ "$mode" = live ] && [ -n "$mode_key" ] && continue
-    PORT="$form_port" QAIDA_API_KEY="$mode_key" node autocomplete-form/server.mjs >>"$work/form.log" 2>&1 &
-    form_pid=$!
-    for _ in $(seq 1 50); do curl -fsS "http://127.0.0.1:$form_port/" -o "$work/page.html" 2>/dev/null && break; sleep 0.1; done
-    curl -fsS -G "http://127.0.0.1:$form_port/suggest" --data-urlencode 'q=достык 8' -o "$work/suggest.json" || fail "форма: /suggest не ответил"
-    curl -fsS -G "http://127.0.0.1:$form_port/parse" --data-urlencode 'q=астана достык 8' -o "$work/parse.json" || fail "форма: /parse не ответил"
-    grep -q '"suggestions"' "$work/suggest.json" && grep -q '"results"' "$work/parse.json" || fail "форма: в ответах нет suggestions или results"
-    if [ -n "$mode_key" ] && grep -q "$mode_key" "$work/page.html" "$work/suggest.json" "$work/parse.json"; then fail "форма: ключ попал в ответы сервера"; fi
-    kill "$form_pid" 2>/dev/null
-    form_port=$((form_port + 1))
-  done
+  local form_port=$((port + 2)) form_pid
+  run_needs_key "форма" node autocomplete-form/server.mjs
+  PORT="$form_port" QAIDA_API_KEY="$key" node autocomplete-form/server.mjs >>"$work/form.log" 2>&1 &
+  form_pid=$!
+  for _ in $(seq 1 50); do curl -fsS "http://127.0.0.1:$form_port/" -o "$work/page.html" 2>/dev/null && break; sleep 0.1; done
+  curl -fsS -G "http://127.0.0.1:$form_port/suggest" --data-urlencode 'q=достык 8' -o "$work/suggest.json" || fail "форма: /suggest не ответил"
+  curl -fsS -G "http://127.0.0.1:$form_port/parse" --data-urlencode 'q=астана достык 8' -o "$work/parse.json" || fail "форма: /parse не ответил"
+  grep -q '"suggestions"' "$work/suggest.json" && grep -q '"results"' "$work/parse.json" || fail "форма: в ответах нет suggestions или results"
+  if grep -qF "$key" "$work/page.html" "$work/suggest.json" "$work/parse.json"; then fail "форма: ключ попал в ответы сервера"; fi
+  kill "$form_pid" 2>/dev/null
   echo "::endgroup::"
 }
 
@@ -128,8 +126,9 @@ run_language javascript mjs node
 run_language php php php
 run_recipes
 
-# Итог по запросам. Заглушка: любая 4xx и 5xx на основном порту — сбой примера. Живое демо: любой сбой прокси.
-summary=$(curl -fsS "http://127.0.0.1:$port/_stub/summary")
+# Итог по запросам. Заглушка: любая 4xx и 5xx на основном порту — сбой примера. Живой API: любой сбой прокси.
+summary=$(curl -fsS "http://127.0.0.1:$port/_stub/summary" | python3 -c 'import json, sys
+print(json.dumps({k: v for k, v in json.load(sys.stdin).items() if k not in ("keys", "caught")}, ensure_ascii=False))')      # ключ в журнал не пишем
 echo "Запросы: $summary"
 read -r requests failures answered_429 < <(python3 - "$mode" "$summary" <<'PY'
 import json, sys
@@ -139,7 +138,7 @@ PY
 )
 [ "$failures" -eq 0 ] || fail "запросов со сбоем: $failures"
 if [ "$mode" = live ]; then
-  echo "Запросов к живому демо: $requests; ответов 429: $answered_429"
-  [ "$answered_429" -eq 0 ] || echo "::warning::живое демо ответило 429: $answered_429 (первый 429 ждет Retry-After и повторяется, повторный — сбой)"
+  echo "Запросов к живому API: $requests; ответов 429: $answered_429"
+  [ "$answered_429" -eq 0 ] || echo "::warning::живой API ответил 429: $answered_429 (первый 429 ждет Retry-After и повторяется, повторный — сбой)"
 fi
 exit "$failed"

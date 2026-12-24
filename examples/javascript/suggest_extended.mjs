@@ -1,4 +1,4 @@
-// Подсказки с поиском по стране: GET /suggest/extended (без ключа — /demo/suggest/extended).
+// Подсказки с поиском по стране: GET /suggest/extended.
 import { call } from './qaida.mjs';
 
 // Города в строке нет: улицы и дома берутся по всей стране.

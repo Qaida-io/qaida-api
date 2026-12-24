@@ -1,10 +1,11 @@
 """Минимальный клиент Qaida API на стандартной библиотеке (Python 3.8+).
 
-QAIDA_API_KEY не задан — вызовы идут в открытое демо /demo/* (без ключа, лимит по IP, сокращенный ответ);
-задан — в боевые ручки с заголовком X-Api-Key. Ключ держите на сервере, не в коде страницы.
+Ключ API берется из QAIDA_API_KEY и уходит в заголовке X-Api-Key; без ключа пример печатает подсказку и ничего не вызывает.
+Ключ держите на сервере, не в коде страницы.
 """
 import json
 import os
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -12,17 +13,19 @@ import urllib.request
 
 BASE = os.environ.get('QAIDA_API_URL', 'https://api.qaida.io')
 KEY = os.environ.get('QAIDA_API_KEY')
+if not KEY:
+    sys.exit('Задайте QAIDA_API_KEY: бесплатный ключ выдается в кабинете https://qaida.io')
 
 
 def call(path, params=None, body=None, retries=3):
-    """GET (или POST с телом body) на ручку path; без ключа ходит в /demo<path>.
+    """GET (или POST с телом body) на ручку path.
 
     Таймаут 5 секунд. Повторяет только 429 и 503, выждав Retry-After: остальные коды при повторе вернутся теми же.
     """
-    url = BASE + ('' if KEY else '/demo') + path
+    url = BASE + path
     if params:
         url += '?' + urllib.parse.urlencode(params)      # кириллица кодируется здесь
-    headers = {'X-Api-Key': KEY} if KEY else {}
+    headers = {'X-Api-Key': KEY}
     data = None
     if body is not None:
         data = json.dumps(body).encode('utf-8')
@@ -42,7 +45,7 @@ def call(path, params=None, body=None, retries=3):
 def confirmed(result):
     """Адрес подтвержден до здания: match.level == "house" и match.type != "partial".
 
-    В демо блока match нет — там вернется None.
+    Блок match убран параметром exclude=match — вернется None.
     """
     match = result.get('match')
     if match is None:

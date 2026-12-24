@@ -9,7 +9,8 @@
   3. Каждый пример (curl, Python, JavaScript, PHP) и рецепты используют только пути и параметры описания;
      у каждого языка один и тот же набор скриптов.
   4. В файлах нет ключей API (48 шестнадцатеричных знаков) и буквы «е с точками» (в текстах проекта всегда «е»).
-  5. В сохраненных ответах Postman закрыты маской поля дополнительного доступа; лицензия и три README согласованы.
+  5. Примеры, рецепты и коллекция не обращаются к /demo/*: демо отвечает только страницам qaida.io.
+  6. В сохраненных ответах Postman закрыты маской поля дополнительного доступа; лицензия и три README согласованы.
 Выходной код 1, если нашлась хоть одна проблема.
 """
 import json
@@ -29,7 +30,6 @@ OPTIONS_KEYS = {'params', 'body', 'retries'}      # ключи настроек 
 
 MASK = '*****'
 EXTRA_FIELDS = ('cadastre_number', 'land_cadastre_number', 'floors', 'flats_count', 'non_residential_count', 'market')
-DEMO_MASKED = ('rca', 'cadastre_number', 'land_cadastre_number')   # живое демо цены и атрибуты дома отдает открытыми
 # Паспорт объекта: этажность и число квартир здесь открыты, закрыты другие поля (описание /report, «Два уровня ответа»).
 REPORT_MASKED = ('object.rca', 'object.cadastre_number', 'object.area', 'codes.cadastre_number', 'codes.land_cadastre_number',
                  'deals.items', 'events.by_document', 'events.items', 'market', 'prices.building', 'prices.street', 'estimate')
@@ -114,10 +114,10 @@ def unmasked(node, keys, where='', apartment_rca=False):
     return found
 
 
-def report_unmasked(answer, demo):
-    """Поля паспорта, которые должны быть закрыты и не закрыты; в демо закрыта еще и РКА здания."""
+def report_unmasked(answer):
+    """Поля паспорта, которые должны быть закрыты и не закрыты."""
     found = []
-    for path in REPORT_MASKED + (('codes.rca_building',) if demo else ()):
+    for path in REPORT_MASKED:
         value = answer
         for key in path.split('.'):
             value = value[key]
@@ -127,7 +127,7 @@ def report_unmasked(answer, demo):
 
 
 def check_postman_masks():
-    """В сохраненных ответах ручек с ключом поля доп. доступа закрыты; у демо закрыты РКА и кадастровые номера."""
+    """В сохраненных ответах ручек с ключом поля доп. доступа закрыты."""
     collection = json.loads(COLLECTION.read_text(encoding='utf8'))
     stack = list(collection['item'])
     while stack:
@@ -135,12 +135,10 @@ def check_postman_masks():
         if 'item' in item:
             stack.extend(item['item'])
             continue
-        demo = item['name'].split(' ', 1)[1].startswith('/demo/')
         for response in item.get('response', []):
-            keys, apartment = (DEMO_MASKED, False) if demo else (EXTRA_FIELDS, True)
             answer = json.loads(response['body'])
             report = item['name'].endswith('/report')
-            for where in report_unmasked(answer, demo) if report else unmasked(answer, keys, apartment_rca=apartment):
+            for where in report_unmasked(answer) if report else unmasked(answer, EXTRA_FIELDS, apartment_rca=True):
                 problem(f'Postman: «{item["name"]}», ответ «{response["name"]}» — поле не закрыто маской: {where}')
     auth = {entry['key']: entry['value'] for entry in collection['auth']['apikey']}
     if collection['auth']['type'] != 'apikey' or auth != {'key': 'X-Api-Key', 'value': '{{apiKey}}', 'in': 'header'}:
@@ -193,7 +191,7 @@ def calls(path, text):
     found = []
     suffix = path.suffix
     if suffix == '.sh':
-        for match in re.finditer(r'curl -sS[^\n]*?"\$BASE(?:\$PREFIX)?(/[^"?]+)"', text):
+        for match in re.finditer(r'curl -sS[^\n]*?"\$BASE(/[^"?]+)"', text):
             block = text[match.start():]
             block = block[:block.find('\n\n')] if '\n\n' in block else block
             names = set(re.findall(r'--data-urlencode "(\w+)=', block))
@@ -227,25 +225,16 @@ def check_examples(operations):
             if file.stem.startswith(('_', 'qaida')):
                 continue
             text = file.read_text(encoding='utf8')
-            only_with_key = 'QAIDA_API_KEY' in text and ('Задайте QAIDA_API_KEY' in text)
-            uses_demo_prefix = '$PREFIX' in text or suffix != '.sh'
             made = calls(file, text)
             if not made:
                 problem(f'{rel(file)}: не найден ни один вызов API')
             for api_path, names, post in made:
-                targets = [api_path] if only_with_key or api_path.startswith('/demo') else [api_path]
-                if uses_demo_prefix and not only_with_key and not api_path.startswith('/demo'):
-                    targets.append('/demo' + api_path)       # без ключа тот же вызов идет в демо
-                for target in targets:
-                    key = ('POST' if post else 'GET', target)
-                    if key not in operations:
-                        if target.startswith('/demo/') and key[1] == '/demo' + api_path:
-                            problem(f'{rel(file)}: у демо нет ручки {key[1]}, но скрипт работает и без ключа')
-                        else:
-                            problem(f'{rel(file)}: в описании нет {key[0]} {target}')
-                        continue
-                    for name in sorted(names - operations[key]):
-                        problem(f'{rel(file)}: у {target} нет параметра {name}')
+                key = ('POST' if post else 'GET', api_path)
+                if key not in operations:
+                    problem(f'{rel(file)}: в описании нет {key[0]} {api_path}')
+                    continue
+                for name in sorted(names - operations[key]):
+                    problem(f'{rel(file)}: у {api_path} нет параметра {name}')
     reference = by_language['python']
     for language, names in by_language.items():
         for missing in sorted(reference - names):
@@ -257,10 +246,8 @@ def check_examples(operations):
 # Рецепты вызывают ручки через свои функции, поэтому пути и параметры перечислены здесь и сверяются с описанием и текстом.
 RECIPES = {
     'recipes/csv-clean/clean.py': [('GET', '/parse', {'q', 'top_k', 'extended', 'scope'}),
-                                   ('POST', '/parse/batch', {'addresses', 'top_k', 'scope'}),
-                                   ('GET', '/demo/parse', {'q', 'top_k', 'extended', 'scope'})],
-    'recipes/autocomplete-form/server.mjs': [('GET', '/suggest', {'q', 'limit'}), ('GET', '/parse', {'q', 'top_k'}),
-                                             ('GET', '/demo/suggest', {'q', 'limit'}), ('GET', '/demo/parse', {'q', 'top_k'})],
+                                   ('POST', '/parse/batch', {'addresses', 'top_k', 'scope'})],
+    'recipes/autocomplete-form/server.mjs': [('GET', '/suggest', {'q', 'limit'}), ('GET', '/parse', {'q', 'top_k'})],
 }
 
 
@@ -274,11 +261,19 @@ def check_recipes(operations):
                 continue
             for parameter in sorted(names - operations[key]):
                 problem(f'{name}: у {path} нет параметра {parameter}')
-            if not path.startswith('/demo') and f"'{path}'" not in source:
+            if f"'{path}'" not in source:
                 problem(f'{name}: путь {path} из списка проверки не найден в тексте')
             for parameter in names:
                 if not re.search(rf'\b{parameter}\b', source):
                     problem(f'{name}: параметр {parameter} из списка проверки не найден в тексте')
+
+
+def check_no_demo():
+    """Демо /demo/* отвечает только страницам qaida.io: ни пример, ни рецепт, ни запрос Postman к нему не обращается."""
+    files = [file for folder in ('examples', 'recipes', 'postman') for file in sorted((ROOT / folder).rglob('*')) if file.is_file()]
+    for file in files:
+        if file.suffix in TEXT_SUFFIXES and re.search(r'/demo\b|"demo"', file.read_text(encoding='utf8')):
+            problem(f'{rel(file)}: обращение к /demo/*, а из кода демо не отвечает')
 
 
 def check_text_files():
@@ -302,6 +297,7 @@ def main():
     check_recipes(operations)
     check_postman_masks()
     check_license_and_readmes()
+    check_no_demo()
     check_text_files()
     if problems:
         print('\n'.join(problems))

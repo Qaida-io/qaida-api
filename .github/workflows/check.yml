@@ -89,13 +89,14 @@ jobs:
         run: python -m pytest -q -p no:cacheprovider sdk/python/tests
 
   live:
-    name: Живое демо
-    # Только по расписанию и вручную: у демо лимит 120 запросов в час на сеть, в pull request и push его не тратим.
+    name: Живой API
+    # Только по расписанию и вручную: запросы тратят суточный лимит ключа из секрета QAIDA_API_KEY, в pull request и push его
+    # нет. Секрет не задан — сверяется только описание, а примеры пропускаются с предупреждением.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
-      group: live-demo
+      group: live-api
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -114,5 +115,12 @@ jobs:
               exit 1
             fi
           done
-      - name: Примеры и рецепты на живом демо через прокси с паузой 2,2 с и бюджетом 100 запросов
-        run: tools/run_examples.sh live
+      - name: Примеры и рецепты на живом API через прокси с паузой 2,2 с и бюджетом 100 запросов
+        env:
+          QAIDA_API_KEY: ${{ secrets.QAIDA_API_KEY }}
+        run: |
+          if [ -z "$QAIDA_API_KEY" ]; then
+            echo "::warning::секрет QAIDA_API_KEY не задан: примеры на живом API не проверены"
+            exit 0
+          fi
+          tools/run_examples.sh live

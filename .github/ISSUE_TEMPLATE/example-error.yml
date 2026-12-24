@@ -27,7 +27,7 @@ body:
     id: request
     attributes:
       label: Запрос
-      description: Адрес и параметры (`q`, `scope`, ...). Ключ не указывайте. Работали с ключом или в демо?
+      description: Адрес и параметры (`q`, `scope`, ...). Ключ не указывайте.
     validations:
       required: true
   - type: textarea
